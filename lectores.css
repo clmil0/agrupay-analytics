@@ -1,13 +1,13 @@
-/* Cobertura de lectores. Usa los tokens de ../styles.css; todo lo propio va con «lx-». */
+/* Sección «Lectores» del panel (js/lectores.js). Usa los tokens de styles.css; todo lo propio va con «lx-». */
 :root{--lx-ok:#2f8a5b;--lx-bad:#d0391c;--lx-warn:#d99a0b;--lx-mute:#a39d92;--lx-mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;}
 @media (prefers-color-scheme: dark){:root{--lx-ok:#4fb984;--lx-bad:#ff6e4f;--lx-warn:#f0b43c;--lx-mute:#77716a;}}
 
-.lx{gap:20px;}
+.lx{display:flex;flex-direction:column;gap:20px;min-width:0;}
 .lx a{color:inherit;}
-.lx-top-links{display:flex;align-items:center;gap:8px;}
-.lx-back{display:inline-flex;align-items:center;gap:6px;height:44px;padding:0 16px;border-radius:999px;background:var(--glass);border:1px solid var(--glass-b);font-size:14px;font-weight:500;text-decoration:none;color:var(--text2) !important;white-space:nowrap;}
-.lx-back:hover{color:var(--text) !important;}
-.lx .hero{margin-top:0;}
+.lx-tabs{display:flex;align-items:center;gap:12px;flex-wrap:wrap;}
+.lx-tabs .seg{max-width:100%;overflow-x:auto;}
+.lx-tabs .seg button{white-space:nowrap;}
+.lx-steps b{color:var(--text);font-weight:600;}
 .lx-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;}
 .lx-kpi{background:var(--glass);border:1px solid var(--glass-b);border-radius:22px;padding:16px 18px;display:flex;flex-direction:column;gap:2px;min-width:0;}
 .lx-kpi b{font-size:28px;font-weight:500;letter-spacing:-.02em;font-variant-numeric:tabular-nums;line-height:1.1;}
@@ -105,13 +105,10 @@
 .lx-toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:40;background:var(--c-ink);color:var(--bg);font-family:var(--font);font-size:14px;padding:11px 18px;border-radius:999px;box-shadow:0 20px 40px -20px rgba(0,0,0,.5);max-width:calc(100vw - 32px);box-sizing:border-box;}
 
 @media (max-width:899px){
-  .lx.shell{padding:18px 16px 48px;}
-  .lx .top{flex-wrap:wrap;}
-  .lx .status-pill{display:none;}
   .lx-kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;}
   .lx-kpi b{font-size:24px;}
-  .lx .seg{width:100%;}
-  .lx .seg button{flex:1;padding:10px 8px;}
+  .lx-tabs .seg{width:100%;}
+  .lx-tabs .seg button{flex:1;padding:10px 8px;}
   .lx-table th:first-child{min-width:150px;width:150px;}
   .lx-table{font-size:13px;}
   .lx-item{grid-template-columns:1fr;padding:14px 16px;}
@@ -121,6 +118,7 @@
   .lx-log small{grid-column:1;}
   .lx-overlay{place-items:end stretch;padding:0;}
   .lx-dialog{max-width:none;border-radius:26px 26px 0 0;max-height:88vh;padding-bottom:calc(22px + env(safe-area-inset-bottom));}
+  .lx-toast{bottom:calc(96px + env(safe-area-inset-bottom));}
 }
 @media (max-width:420px){.lx-row2,.lx-status{grid-template-columns:1fr;}}
 

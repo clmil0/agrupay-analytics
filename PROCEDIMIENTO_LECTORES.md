@@ -1,8 +1,9 @@
 # Procedimiento: control de plantillas y bancos no contemplados
 
 Cómo se detecta, se avisa y se cierra cada caso en que la app deja de leer bien los correos de un banco
-o le llegan correos de un banco que no conoce. Herramienta: la página **Lectores**
-(https://clmil0.github.io/agrupay-analytics/lectores/), pestaña **Por revisar**.
+o le llegan correos de un banco que no conoce. Herramienta: la sección **Lectores** del panel
+(menú *Correo y clasificación › Lectores*, o https://clmil0.github.io/agrupay-analytics/?s=lectores),
+pestaña **Por revisar**.
 
 ## 1. Qué está automatizado
 
@@ -44,8 +45,8 @@ Responsable: quien mantenga los lectores de la app. Revisión: **cada día hábi
 1. Decidir si se va a leer:
    - **Sí** → revisar su columna en la Matriz (empieza «sin probar»), completar dominios de correo del banco
      (botón editar banco) y marcar qué tipos de movimiento manda. Lo que falte leer: celda **pendiente**.
-   - **No** (no es banco, o no vale la pena: p. ej. recibos de Apple) → **Ocultar** la columna y **Ignorar** el caso.
-2. Cerrar el caso con **Resuelto** (o **Ignorar**).
+   - **No** (no es banco, o no vale la pena: p. ej. recibos de Apple) → **Editar u ocultar** → **Ocultar columna**.
+2. Cerrar el caso con **Revisado**.
 
 **Plazo:** decidir en 3 días hábiles.
 

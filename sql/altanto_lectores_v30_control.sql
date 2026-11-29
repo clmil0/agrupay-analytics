@@ -12,7 +12,8 @@
 --    · un aviso por cada caso nuevo de «Por revisar» (se cierra solo cuando alguien lo pasa a
 --      asignado, ignorado o resuelto; mientras siga nuevo, recordatorio cada 24 h);
 --    · un aviso si `reader_detect()` falla 2 veces seguidas.
--- El procedimiento de qué hacer con cada caso está en `lectores/PROCEDIMIENTO.md`.
+-- El procedimiento de qué hacer con cada caso está en `PROCEDIMIENTO_LECTORES.md`; la pantalla es la
+-- sección «Lectores» del panel (?s=lectores).
 
 -- ── 1. Detección automática cada hora ───────────────────────
 select cron.unschedule(jobid) from cron.job where jobname = 'reader-detect';
@@ -98,7 +99,7 @@ begin
   if to_regclass('public.reader_inbox') is null then
     return;
   end if;
-  v_url := rtrim(cfg.panel_url, '/') || '/lectores/';
+  v_url := rtrim(cfg.panel_url, '/') || '/?s=lectores';
 
   select count(*), (array_agg(left(d.return_message, 200) order by d.start_time desc))[1]
     into v_fail, v_msg

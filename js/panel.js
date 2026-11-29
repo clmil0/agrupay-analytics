@@ -16,6 +16,7 @@ const SECTIONS = [
   { id: 'activacion', label: 'Activación y retención', desc: 'Onboarding por cohorte, hitos y retención D1 / D7 / D30.' },
   { id: 'uso', label: 'Uso', desc: 'Pantallas, toques, navegación y funciones.' },
   { id: 'correo', label: 'Motor de correo', desc: 'Lectores por banco, lecturas, latencia y cuentas conectadas.' },
+  { id: 'lectores', label: 'Lectores', desc: 'Qué movimientos de cada banco lee la app, qué está pendiente y los casos por revisar: bancos que cambiaron el formato, bancos nuevos y plantillas que ningún lector entiende.', fixed: true, noAud: true, own: true },
   { id: 'clasificacion', label: 'Clasificación', desc: 'Automático contra manual, precisión de cada motor, sugerencias y Pendientes.' },
   { id: 'comercios', label: 'Comercios', desc: 'Compras con tarjeta: cuáles se clasifican solas, cuáles se corrigen y cuáles llegan sin categoría. Aparte, Yape, Plin y transferencias.' },
   { id: 'monitoreo', label: 'Monitoreo de comercios', desc: 'Dónde la gente le corrige la categoría al motor, por cadena y persona, y qué comercios conviene sumar al directorio.' },
@@ -972,6 +973,8 @@ function build(id, ctx) {
   R_END = ctx.end || null;
   R_PICK = ctx.pick && ctx.pick.size ? ctx.pick : null;
   if (id === 'bitacora') return bitacora(ctx);
+  // Lectores se dibuja aparte (js/lectores.js), con sus propias tablas.
+  if (id === 'lectores') return { kpis: [], cards: [] };
   if (id === 'sistema') return sistema(ctx);
   const surveyed = (p) => ['s_matches', 's_min_after', 's_replaced', 's_pay', 's_fatal', 's_recommended'].some((k) => p.s[k] != null && p.s[k] !== '');
 

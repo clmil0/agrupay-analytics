@@ -112,6 +112,20 @@ const GUIDE = {
       { t: 'Lector', d: 'El código que entiende los correos de un banco en particular.' },
     ],
   },
+  lectores: {
+    intro: 'El control de qué correos de cada banco lee la app y de los casos que hay que revisar.',
+    how: ['Revisa «Por revisar» cada día hábil: cada caso nuevo también llega por correo hasta que alguien lo asigna, lo marca revisado o lo descarta.', 'Cuando salga la versión que arregla un lector, marca su celda «se lee» con la versión: el caso se cierra solo. Si el problema vuelve, se reabre.', 'Los números salen de TestFlight y App Store, sin los eventos de desarrollo: por eso no coinciden exacto con Motor de correo.'],
+    terms: [
+      { t: 'Bancos', d: 'Qué bancos lee la app según sus propios eventos, sin anotar nada: lee, lee con fallas (≥ 5 % sin monto), dejó de leer o sin lecturas.' },
+      { t: 'Matriz', d: 'Banco × tipo de movimiento con su estado: se lee, pendiente, no llega correo o sin probar. Se edita tocando una celda.' },
+      { t: 'Por revisar', d: 'La bandeja de casos: bancos que cambiaron el formato, bancos nuevos y plantillas que ningún lector entiende.' },
+      { t: 'Cambió el formato', d: 'Un banco pasó del 5 % de correos «sin monto» en 3 días (con al menos 10 correos). Casi siempre cambió la plantilla de un correo.' },
+      { t: 'Banco nuevo', d: 'La app lee correos de un banco que no estaba en la matriz, o llegan correos de un dominio que ningún banco tiene. Su columna se agrega sola en «sin probar».' },
+      { t: 'Plantilla nueva', d: 'Un correo de un banco conocido que ningún lector entiende (evento parser_miss de la app).' },
+      { t: 'Asignar', d: 'Ligar un caso a su banco y tipo de movimiento: la celda queda pendiente desde hoy con el asunto en su detalle.' },
+      { t: 'Revisión automática', d: 'reader_detect() corre cada hora en Supabase y llena la bandeja; «Buscar ahora» la corre en el momento.' },
+    ],
+  },
   clasificacion: {
     intro: 'Cuánto se clasifica solo y cuánto a mano, y qué tan bien acierta cada motor.',
     how: ['Este «automático» incluye Yape, Plin y transferencias, que casi nunca se clasifican solos. Para las compras con tarjeta mira Comercios y Monitoreo de comercios.', 'Si «Pendientes del mes» crece, la gente se está rindiendo de clasificar.'],

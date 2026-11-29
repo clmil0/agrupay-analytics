@@ -371,7 +371,7 @@ class App {
     else if (a === 'close') this.openDetail(null);
     else if (a === 'login') this.login();
     else if (a === 'logout') this.logout();
-    else if (a === 'reload') { this.setSheet(false); this.load(); }
+    else if (a === 'reload') { this.setSheet(false); if (window.LX) window.LX.invalidate(); this.load(); }
     else if (a === 'demo') { this.setState({ demoChosen: true }); this.saveUI({ demo: true }); }
     else if (a === 'sheet') this.setSheet(el.dataset.open === '1');
     else if (a === 'tipclear') this.clearTip(el.closest('[data-card]'));
@@ -677,7 +677,7 @@ class App {
     this.cards = new Map(built.cards.map((c) => [c.id, c]));
     const t = S.updatedAt ? S.updatedAt.toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit' }) : '';
     const status = loading ? { dot: 'var(--c-blue)', text: 'Cargando…' } : live ? { dot: S.syncing ? 'var(--c-blue)' : 'var(--pos)', text: S.email + (t ? ' · ' + t : '') + (S.syncing ? ' · actualizando…' : '') } : { dot: 'var(--c-orange)', text: 'Datos de ejemplo' };
-    const footer = (live || loading ? (S.pick.length ? 'En vivo desde las vistas analytics_* de Supabase.' : 'Desde la caché de Supabase, que procesa los eventos nuevos cada 5 minutos y al tocar Actualizar.') : 'Datos de ejemplo con la misma forma que las vistas analytics_*. Entra con una cuenta de analytics_admins para ver los reales.') + ' Audiencia: ' + (S.pick.length ? pickCount(S.pick.length) : lab('aud', S.aud)) + '. Hora de Lima; excluye el canal debug.';
+    const footer = sec.own ? 'Tablas reader_* de Supabase (sql/altanto_lectores_v26.sql). La revisión automática corre cada hora y avisa por correo de cada caso nuevo (v30). Qué hacer con cada caso: PROCEDIMIENTO_LECTORES.md.' : (live || loading ? (S.pick.length ? 'En vivo desde las vistas analytics_* de Supabase.' : 'Desde la caché de Supabase, que procesa los eventos nuevos cada 5 minutos y al tocar Actualizar.') : 'Datos de ejemplo con la misma forma que las vistas analytics_*. Entra con una cuenta de analytics_admins para ver los reales.') + ' Audiencia: ' + (S.pick.length ? pickCount(S.pick.length) : lab('aud', S.aud)) + '. Hora de Lima; excluye el canal debug.';
     // Con los datos de ejemplo sólo las secciones por persona cambian con la audiencia.
     const audNote = !live && !loading && (S.aud !== 'all' || S.pick.length) && !PEOPLE_SECTIONS.includes(sec.id) ? 'Con los datos de ejemplo, los filtros de audiencia y de personas sólo cambian Hipótesis, Testers y Monitoreo de comercios. Con datos reales filtran todas las secciones.' : null;
     // Las animaciones de entrada sólo corren al cambiar de sección, rango, audiencia o datos.
@@ -719,6 +719,16 @@ class App {
     this.root.className = this.state.wide ? 'app' : 'app m';
     if (this.state.wide) this.renderDesktop(); else this.renderMobile();
     this.paintDetail(false);
+    // Lectores dibuja su parte en su propio elemento, que se muda a [data-lx].
+    const lx = this.root.querySelector('[data-lx]');
+    if (lx && window.LX) window.LX.mount(lx, this);
+  }
+
+  // En Motor de correo: un acceso a Lectores, con los casos nuevos si ya se leyeron.
+  lxLink(sec) {
+    if (sec.id !== 'correo') return '';
+    const n = window.LX ? window.LX.openCount() : null;
+    return `<div class="datasrc"><span class="ds-main"><span class="dot" style="background:${n ? 'var(--c-orange)' : 'var(--c-blue)'}"></span><b>Lectores</b><span>Qué movimientos lee cada banco, qué está pendiente y los bancos o plantillas por revisar.</span></span><button class="ds-link${n ? ' warn' : ''}" data-act="go" data-id="lectores">${n ? esc(n + ' por revisar en Lectores') : 'Abrir Lectores'}</button></div>`;
   }
 
   renderDesktop() {
@@ -759,8 +769,9 @@ class App {
           ${S.notice ? `<div class="notice">${esc(S.notice)}</div>` : ''}
           ${audNote ? `<div class="notice">${esc(audNote)}</div>` : ''}
           ${buildError ? `<div class="notice">No se pudo armar esta sección: ${esc(buildError.message)}</div>` : ''}
-          <section class="kpis"${loading ? ' aria-busy="true"' : ''}>${built.kpis.map((k, i) => (loading ? renderKpiSkeleton(k, i + 2) : renderKpi(k, i + 2))).join('')}</section>
-          <section class="grid"${loading ? ' aria-busy="true"' : ''}>${built.cards.map((c, i) => (loading ? renderCardSkeleton(c, i + 5) : renderCard(c, false, i + 5))).join('')}</section>
+          ${this.lxLink(sec)}
+          ${sec.own ? '<div data-lx></div>' : `<section class="kpis"${loading ? ' aria-busy="true"' : ''}>${built.kpis.map((k, i) => (loading ? renderKpiSkeleton(k, i + 2) : renderKpi(k, i + 2))).join('')}</section>
+          <section class="grid"${loading ? ' aria-busy="true"' : ''}>${built.cards.map((c, i) => (loading ? renderCardSkeleton(c, i + 5) : renderCard(c, false, i + 5))).join('')}</section>`}
           <div class="footer">${esc(footer)}</div>
         </div>
       </div>
@@ -809,8 +820,9 @@ class App {
         ${S.notice ? `<div class="m-pad"><div class="notice">${esc(S.notice)}</div></div>` : ''}
         ${audNote ? `<div class="m-pad"><div class="notice">${esc(audNote)}</div></div>` : ''}
         ${buildError ? `<div class="m-pad"><div class="notice">No se pudo armar esta sección: ${esc(buildError.message)}</div></div>` : ''}
-        <div class="kpis m-pad"${loading ? ' aria-busy="true"' : ''}>${built.kpis.map((k, i) => (loading ? renderKpiSkeleton(k, i + 2) : renderKpi(k, i + 2))).join('')}</div>
-        <div class="grid m-pad"${loading ? ' aria-busy="true"' : ''}>${built.cards.map((c, i) => (loading ? renderCardSkeleton(c, i + 4) : renderCard(c, true, i + 4))).join('')}</div>
+        ${this.lxLink(sec) ? `<div class="m-pad">${this.lxLink(sec)}</div>` : ''}
+        ${sec.own ? '<div class="m-pad" data-lx></div>' : `<div class="kpis m-pad"${loading ? ' aria-busy="true"' : ''}>${built.kpis.map((k, i) => (loading ? renderKpiSkeleton(k, i + 2) : renderKpi(k, i + 2))).join('')}</div>
+        <div class="grid m-pad"${loading ? ' aria-busy="true"' : ''}>${built.cards.map((c, i) => (loading ? renderCardSkeleton(c, i + 4) : renderCard(c, true, i + 4))).join('')}</div>`}
         <div class="footer m-pad">${esc(footer)}</div>`;
     } else {
       const PAL = ['#d6451b', '#2b4f9e', '#17171a', '#2f6b55', '#c99a12'];
@@ -861,12 +873,12 @@ const MAIN_TABS = ['resumen', 'hipotesis', 'testers', 'activacion'];
 const SEC_GROUPS = [
   { label: 'Prueba con usuarios', ids: ['resumen', 'hipotesis', 'testers', 'bitacora'] },
   { label: 'Uso del producto', ids: ['activacion', 'uso', 'adopcion'] },
-  { label: 'Correo y clasificación', ids: ['correo', 'clasificacion', 'comercios', 'monitoreo', 'suscripciones'] },
+  { label: 'Correo y clasificación', ids: ['correo', 'lectores', 'clasificacion', 'comercios', 'monitoreo', 'suscripciones'] },
   { label: 'Negocio y calidad', ids: ['pro', 'calidad', 'versiones'] },
   { label: 'Panel', ids: ['sistema'] },
 ];
 // Ícono de cada sección en el menú lateral.
-const SEC_ICON = { resumen: 'chart', hipotesis: 'target', testers: 'users', bitacora: 'calendar', activacion: 'trend', uso: 'activity', adopcion: 'sliders', correo: 'mail', clasificacion: 'tag', comercios: 'store', monitoreo: 'eye', suscripciones: 'repeat', pro: 'star', calidad: 'zap', versiones: 'layers', sistema: 'refresh' };
+const SEC_ICON = { resumen: 'chart', hipotesis: 'target', testers: 'users', bitacora: 'calendar', activacion: 'trend', uso: 'activity', adopcion: 'sliders', correo: 'mail', lectores: 'grid', clasificacion: 'tag', comercios: 'store', monitoreo: 'eye', suscripciones: 'repeat', pro: 'star', calidad: 'zap', versiones: 'layers', sistema: 'refresh' };
 function renderSecMenu(cur, q) {
   return `<div class="sm-head">${svg('search', 18)}<input type="search" data-sq value="${esc(q)}" placeholder="Busca una sección: retención, comercios, versiones…" aria-label="Buscar sección"><kbd>Esc</kbd></div><div class="sm-list" data-smlist>${secMenuList(cur, q)}</div>`;
 }
