@@ -23,6 +23,10 @@ de un administrador. Sin sesión muestra datos de ejemplo con la misma forma.
 | `sql/altanto_analytics_v28_monitoreo.sql` | Sección Sistema: pasadas de la caché, tiempos de carga del panel y llegada de eventos. |
 | `sql/altanto_analytics_v29_alertas.sql` | Alertas por correo (Resend) cuando algo de Sistema falla. |
 | `sql/altanto_analytics_v23_comercios.sql` | Cadenas de comercios, comercios por persona (Monitoreo de comercios) y el correo de entrada en el perfil. |
+| `lectores/` | Página aparte: cobertura de lectores por banco, bandeja de plantillas y bancos no contemplados, historial. |
+| `sql/altanto_lectores_v26.sql` | Tablas `reader_*` y `reader_detect()` de la página de lectores. |
+| `sql/altanto_lectores_v30_control.sql` | `reader_detect()` cada hora con pg_cron y alertas por correo de casos nuevos en «Por revisar». |
+| `lectores/PROCEDIMIENTO.md` | Qué hacer con cada plantilla o banco no contemplado, plazos y revisión semanal. |
 | `manifest.webmanifest`, `icons/` | Ícono del panel, de la pestaña del navegador y de «Añadir a inicio». |
 
 Sin dependencias ni compilación: GitHub Pages sirve la rama `main` tal cual.
@@ -185,3 +189,30 @@ detiene, tampoco corre esta revisión: eso sólo se ve abriendo el panel.
 ```bash
 python3 -m http.server 8765
 ```
+
+## Lectores (página aparte, v26)
+
+`/lectores/` (https://clmil0.github.io/agrupay-analytics/lectores/) no toca el panel: sólo comparte la
+sesión de Google y los colores. Corre [`sql/altanto_lectores_v26.sql`](sql/altanto_lectores_v26.sql)
+(crea sólo tablas `reader_*`) y agrega `https://clmil0.github.io/agrupay-analytics/lectores/` a las
+Redirect URLs (si falta, Google vuelve al panel y la sesión sirve igual al abrir `/lectores/`).
+
+- **Bancos**: qué bancos lee la app, sin anotar nada. Sale de los eventos `email_parse` que la app ya
+  manda (vista `reader_bank_activity`): lee · lee con fallas (≥ 5 % sin monto) · dejó de leer (nada en
+  30 días) · sin lecturas. Los que la app lee y faltan en la matriz se agregan solos con
+  `reader_detect()`. Debajo, los bancos que llegan y ningún lector conoce (`parser_miss`).
+- **Matriz**: banco × tipo de movimiento con estado (se lee · pendiente · no llega correo · sin
+  probar), nota corta, detalle como nota al pie, fecha y versión. Los totales se cuentan solos.
+  Arranca con la tabla del equipo de noviembre. Cada banco muestra cuántos correos leyó en 30 días.
+  Por tipo de movimiento se vuelve automático cuando la app mande `props.movement_type` en
+  `email_parse` (con el id de `reader_movement_types`): las celdas «sin probar» con lecturas pasan
+  solas a «se lee», y las demás muestran «la app lo lee». «Copiar para Notion» la copia en Markdown.
+- **Por revisar**: plantillas y bancos no contemplados. Entran a mano o con `reader_detect()` («Buscar
+  ahora», o cada día con pg_cron: ver el final del SQL), que lee (a) bancos con «sin monto» ≥ 5 % en 3
+  días y (b) eventos `parser_miss` que la app todavía no manda (qué debe mandar: arriba del SQL).
+  Asignar una plantilla deja su celda pendiente; al marcar la celda «se lee», se cierra sola.
+- **Historial**: cada cambio de celda, con quién lo hizo (trigger en `reader_coverage`).
+- **Control automático (v30)**: [`sql/altanto_lectores_v30_control.sql`](sql/altanto_lectores_v30_control.sql)
+  programa `reader_detect()` cada hora y suma a las alertas por correo de v29 un aviso por cada caso
+  «Nuevo» de la bandeja (se cierra al asignarlo, ignorarlo o resolverlo). Qué hacer con cada caso:
+  [`lectores/PROCEDIMIENTO.md`](lectores/PROCEDIMIENTO.md).
