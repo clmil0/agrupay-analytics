@@ -112,6 +112,18 @@ const GUIDE = {
       { t: 'Lector', d: 'El código que entiende los correos de un banco en particular.' },
     ],
   },
+  pantallas: {
+    intro: 'Cada pantalla de la app dibujada tal cual, con un mapa de calor de cuánto se toca cada pieza.',
+    how: ['Elige la pantalla arriba (Resumen, Movimientos, Metas, Amigos o el «+»). Personas / Toques cambia lo que pinta el calor.', 'Toca una zona del teléfono o una fila del ranking para ver qué hace y qué pasó después.', 'Los embudos siguen la misma sesión justo después del toque; «en 5 minutos» es desde el toque.', '«s/d» es una pieza que se mide desde la build nueva de la app (rama analiticas-precisas): aparece en cuanto lleguen sus sesiones.'],
+    terms: [
+      { t: 'Personas', d: 'Instalaciones distintas que tocaron esa pieza en el rango, de todas las activas en el rango.' },
+      { t: 'Toques', d: 'Cuántas veces se tocó. En piezas que se cuentan por vista (la lista de amigos, las hojas de estadística) son visitas.' },
+      { t: 'Por cada 100 visitas', d: 'Toques de esa pieza por cada 100 visitas a la pantalla.' },
+      { t: 'Tocó algo / Se fue / Solo miró', d: 'Cómo terminó cada sesión que vio la pantalla: tocó alguna de sus piezas, cambió de pestaña sin tocar nada, o terminó ahí.' },
+      { t: 'Cambios a mano', d: 'Los segmentos, «Sin clasificar» y las pestañas de arriba cuentan sólo lo que hizo la persona. En builds anteriores se separa por tiempo: a menos de 1,5 s de cambiar de pestaña o de venir del Resumen, lo hizo la app.' },
+      { t: 'Build nueva', d: 'Desde la rama analiticas-precisas cada toque trae la pantalla en la que fue, y los cambios automáticos dicen «auto». El pie dice cuántas sesiones ya los traen.' },
+    ],
+  },
   lectores: {
     intro: 'El control de qué correos de cada banco lee la app y de los casos que hay que revisar.',
     how: ['Revisa «Por revisar» cada día hábil: cada caso nuevo también llega por correo hasta que alguien lo asigna, lo marca revisado o lo descarta.', 'Cuando salga la versión que arregla un lector, marca su celda «se lee» con la versión: el caso se cierra solo. Si el problema vuelve, se reabre.', 'Los números salen de TestFlight y App Store, sin los eventos de desarrollo: por eso no coinciden exacto con Motor de correo.'],

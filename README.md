@@ -23,6 +23,8 @@ de un administrador. Sin sesión muestra datos de ejemplo con la misma forma.
 | `sql/altanto_analytics_v28_monitoreo.sql` | Sección Sistema: pasadas de la caché, tiempos de carga del panel y llegada de eventos. |
 | `sql/altanto_analytics_v29_alertas.sql` | Alertas por correo (Resend) cuando algo de Sistema falla. |
 | `sql/altanto_analytics_v23_comercios.sql` | Cadenas de comercios, comercios por persona (Monitoreo de comercios) y el correo de entrada en el perfil. |
+| `js/pantallas.js`, `pantallas.css` | Sección Pantallas: Resumen, Movimientos, Metas, Amigos y el «+» dibujados como en la app, con mapa de calor, ranking, embudos y lo principal. |
+| `sql/altanto_analytics_v31_pantallas.sql` | `analytics_screens(p_from, p_to)`: lo que dibuja la sección Pantallas, en vivo, con el rango y la audiencia del panel. |
 | `js/lectores.js`, `lectores.css` | Sección Lectores: cobertura por banco, bandeja de plantillas y bancos no contemplados, historial. |
 | `sql/altanto_lectores_v26.sql` | Tablas `reader_*` y `reader_detect()` de la sección Lectores. |
 | `sql/altanto_lectores_v30_control.sql` | `reader_detect()` cada hora con pg_cron y alertas por correo de casos nuevos en «Por revisar». |
@@ -62,6 +64,8 @@ separado de la base de la app.
    la sección Sistema.
 10. Corre [`sql/altanto_analytics_v29_alertas.sql`](sql/altanto_analytics_v29_alertas.sql) (después de v28) para
     las alertas por correo y actívalas como dice «Alertas por correo (v29)».
+11. Corre [`sql/altanto_analytics_v31_pantallas.sql`](sql/altanto_analytics_v31_pantallas.sql) (después de v26) para
+    la sección Pantallas. Sin ella, la sección muestra la foto del 30 de noviembre.
 
 La llave del panel es la **publicable**: sólo puede llamar `ingest_analytics`; leer exige una sesión
 que esté en `analytics_admins`. Nunca pongas aquí la `service_role`.
@@ -217,3 +221,21 @@ después [`sql/altanto_lectores_v30_control.sql`](sql/altanto_lectores_v30_contr
   programa `reader_detect()` cada hora y suma a las alertas por correo de v29 un aviso por cada caso
   «Nuevo» de la bandeja (se cierra al asignarlo, ignorarlo o resolverlo). Qué hacer con cada caso:
   [`PROCEDIMIENTO_LECTORES.md`](PROCEDIMIENTO_LECTORES.md).
+
+## Pantallas (sección, v31)
+
+Sección del panel en *Uso del producto › Pantallas* (`?s=pantallas`). Cada pantalla de la app (Resumen,
+Movimientos, Metas, Amigos y el «+») se dibuja como en `main`, con un mapa de calor de cuánto se toca cada
+pieza (Personas / Toques), el ranking con el detalle de cada una, los embudos de lo que pasa después,
+cómo terminan las sesiones y lo principal en frases armadas con los números del rango. Movimientos suma
+el uso de categorías y etiquetas entre quienes entran.
+
+- **Datos**: `analytics_screens(p_from, p_to)` lee los eventos en vivo (no pasa por la caché) con el rango
+  y la audiencia del panel. Sólo administradores; a lo sumo 92 días.
+- **Dos diseños de la app**: desde la rama `analiticas-precisas` de la app cada `tap` trae `screen`, y
+  `section_select`, `pending_inbox` y `chart_mode` traen `source`; las piezas nuevas (buscar, seleccionar,
+  menú de la fila, flechas, qué cuenta, título, descripción, etiquetas, fecha y cuenta del «+», caminos
+  de Metas, botones de Deudas) se cuentan desde esa build y antes salen «s/d». En las builds anteriores
+  lo automático se separa por tiempo (1,5 s) y se quitan los `chart_mode` duplicados.
+- Se dibuja en su propio shadow DOM ([`js/pantallas.js`](js/pantallas.js), [`pantallas.css`](pantallas.css)),
+  como Lectores en su contenedor `[data-own]`. Los «Qué reforzar» son la lectura del 30 de noviembre de 2026.
