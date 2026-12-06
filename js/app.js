@@ -61,7 +61,7 @@ class App {
     this.captureHash();
     const qs = q.get('s'); // ?s=sistema abre esa sección (lo usan los correos de alerta)
     if (SECTIONS.some((s) => s.id === qs)) ui.section = qs;
-    this.state = { section: SECTIONS.some((s) => s.id === ui.section) || ui.section === 'mas' ? ui.section : 'resumen', range: ui.range || 30, from: ui.from || null, to: ui.to || null, aud: ui.aud || 'all', pick: Array.isArray(ui.pick) ? ui.pick.filter((x) => typeof x === 'string').slice(0, 200) : [], by: ui.by || 'persona', calMonth: null, calDay: null, calKinds: Array.isArray(ui.calKinds) ? ui.calKinds : [], calAuto: ui.calAuto !== false, sideMini: typeof ui.sideMini === 'boolean' ? ui.sideMini : null, cohort: ui.cohort || '', wide: window.innerWidth >= 900, mode: !this.forceDemo && this.session() ? 'loading' : 'demo', data: null, email: null, notice: this.hashNotice || null, updatedAt: null, demoChosen: !!ui.demo };
+    this.state = { section: SECTIONS.some((s) => s.id === ui.section) || ui.section === 'mas' ? ui.section : 'resumen', range: ui.range || 30, from: ui.from || null, to: ui.to || null, aud: ui.audV === 30 && typeof ui.aud === 'string' ? ui.aud : 'default', pick: Array.isArray(ui.pick) ? ui.pick.filter((x) => typeof x === 'string').slice(0, 200) : [], by: ui.by || 'persona', calMonth: null, calDay: null, calKinds: Array.isArray(ui.calKinds) ? ui.calKinds : [], calAuto: ui.calAuto !== false, sideMini: typeof ui.sideMini === 'boolean' ? ui.sideMini : null, wide: window.innerWidth >= 900, mode: !this.forceDemo && this.session() ? 'loading' : 'demo', data: null, email: null, notice: this.hashNotice || null, updatedAt: null, demoChosen: !!ui.demo };
     this.cards = new Map();
     this.sheet = false;
     this.detail = null;
@@ -97,7 +97,7 @@ class App {
   }
 
   setState(p) { Object.assign(this.state, p); this.render(); }
-  saveUI(p) { const S = this.state; try { localStorage.setItem(LS_UI, JSON.stringify({ section: S.section, range: S.range, from: S.from, to: S.to, aud: S.aud, pick: S.pick, by: S.by, calKinds: S.calKinds, calAuto: S.calAuto, sideMini: S.sideMini, cohort: S.cohort, demo: S.demoChosen, ...p })); } catch (e) {} }
+  saveUI(p) { const S = this.state; try { localStorage.setItem(LS_UI, JSON.stringify({ section: S.section, range: S.range, from: S.from, to: S.to, aud: S.aud, pick: S.pick, by: S.by, calKinds: S.calKinds, calAuto: S.calAuto, sideMini: S.sideMini, audV: 30, demo: S.demoChosen, ...p })); } catch (e) {} }
   // Los datos que se dibujan: los de Supabase o, sin sesión, los de ejemplo.
   data() { const S = this.state; return S.mode === 'live' && S.data ? S.data : this._demo || (this._demo = makeDemo()); }
   // Primer y último día del rango. Con «Fechas», dentro de los 90 días cargados.
@@ -142,33 +142,52 @@ class App {
   // Sin personas elegidas, el panel sale de la caché que Supabase mantiene al día
   // (v26): primero lo guardado en este navegador, al instante; luego una sola
   // llamada a analytics_dashboard; al final analytics_refresh procesa sólo los
-  // eventos nuevos y, si cambió algo, se vuelve a pedir. Con personas elegidas
-  // (o sin v26) se leen las vistas una por una, como antes.
-  async load() {
+  // eventos nuevos y, si cambió algo, se vuelve a pedir. Una audiencia que
+  // Supabase todavía no tiene calculada (v30: ready = false) se calcula primero.
+  // Con personas elegidas (o sin v26) se leen las vistas una por una.
+  // `quiet`: sin pasar por lo guardado ni por «Cargando» (después de cambiar grupos).
+  async load(opts) {
     if (this.forceDemo || !this.session()) { this.setState({ mode: 'demo', data: null, email: null }); return; }
+    clearTimeout(this._loadT);
+    const quiet = !!(opts && opts.quiet) && this.state.mode === 'live';
     const seq = (this.loadSeq = (this.loadSeq || 0) + 1);
     const current = () => seq === this.loadSeq;
     const aud = this.state.aud;
     const cached = !this.state.pick.length;
     // Cuánto tarda esta carga; se guarda en analytics_panel_loads (sección Sistema), sin quién.
     const t0 = performance.now(), ms = () => Math.round(performance.now() - t0);
-    const tm = { source: cached ? 'cache' : 'views', aud: cached ? aud : 'ids' };
-    const saved = cached ? await idbGet('dash:' + aud) : null;
+    const tm = { source: cached ? 'cache' : 'views', aud: !cached ? 'ids' : /^seg:/.test(aud) ? 'seg' : aud };
+    const saved = cached && !quiet ? await idbGet('dash:' + aud) : null;
     if (!current()) return;
-    if (saved && saved.views) { this.setState({ mode: 'live', data: saved.views, email: saved.email, notice: null, updatedAt: new Date(saved.at), syncing: true, source: 'local' }); tm.first_ms = ms(); }
-    else this.setState({ mode: 'loading', notice: null, syncing: false, source: cached ? 'cache' : 'views' });
+    if (quiet) this.setState({ syncing: true });
+    else if (saved && saved.views) { this.setState({ mode: 'live', data: saved.views, email: saved.email, notice: null, updatedAt: new Date(saved.at), syncing: true, source: 'local' }); tm.first_ms = ms(); }
+    else this.setState({ mode: 'loading', notice: null, syncing: false, building: false, source: cached ? 'cache' : 'views' });
     try {
       const tk = await this.token();
       if (!tk) throw Object.assign(new Error('Sesión vencida'), { code: 401 });
       const userP = fetch(SB_URL + '/auth/v1/user', { headers: { apikey: SB_KEY, Authorization: 'Bearer ' + tk } }).then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
       if (cached) {
         let dash = await fetchDashboard(tk, aud);
+        if (dash && dash.ready === false) {
+          // Audiencia nueva: Supabase la calcula ahora (un par de segundos) y se vuelve a pedir.
+          const user = await userP;
+          if (!current()) return;
+          if (this.state.mode === 'loading') this.setState({ building: true });
+          const r = await this.refreshAud(tk, aud, current);
+          if (!current()) return;
+          dash = (await fetchDashboard(tk, aud)) || dash;
+          if (!current()) return;
+          await this.showDash(dash, aud, tk, user, false, current);
+          tm.first_ms = tm.first_ms == null ? ms() : tm.first_ms; tm.data_ms = tm.total_ms = ms(); tm.kb = dash._kb; tm.refresh = r ? r.status : 'error';
+          logLoad(tk, tm);
+          return;
+        }
         if (dash) {
           const user = await userP;
           if (!current()) return;
           await this.showDash(dash, aud, tk, user, true, current);
           tm.data_ms = ms(); if (tm.first_ms == null) tm.first_ms = tm.data_ms; tm.kb = dash._kb;
-          const r = await refreshCache(tk).catch(() => null);
+          const r = await refreshCache(tk, aud).catch(() => null);
           if (!current()) return;
           if (r && r.status === 'ok') dash = await fetchDashboard(tk, aud);
           if (!current()) return;
@@ -189,30 +208,41 @@ class App {
     } catch (e) {
       if (!current()) return;
       if (e.code === 401) localStorage.removeItem(LS_SESSION);
-      if (saved && e.code !== 401) { this.setState({ syncing: false, notice: 'No se pudo actualizar desde Supabase (' + e.message + '). Se muestra lo último guardado en este navegador.' }); return; }
+      if ((saved || quiet) && e.code !== 401) { this.setState({ syncing: false, building: false, notice: 'No se pudo actualizar desde Supabase (' + e.message + '). Se muestra lo último guardado en este navegador.' }); return; }
       this.setState({ mode: 'demo', data: null, email: null, syncing: false, notice: (e.code === 401 ? 'La sesión venció. Vuelve a entrar con Google.' : 'No se pudo leer Supabase: ' + e.message) + ' Mostrando datos de ejemplo.' });
     }
+  }
+
+  // analytics_refresh para esta audiencia. Si otra actualización está corriendo
+  // (pg_cron), se espera un poco y se reintenta.
+  async refreshAud(tk, aud, current) {
+    for (let i = 0; i < 5; i++) {
+      const r = await refreshCache(tk, aud).catch(() => null);
+      if (!r || r.status !== 'busy' || !current()) return r;
+      await new Promise((ok) => setTimeout(ok, 2000));
+    }
+    return { status: 'busy' };
   }
 
   // Dibuja lo que devolvió analytics_dashboard y lo guarda en este navegador.
   async showDash(dash, aud, tk, user, syncing, current) {
     const data = dash.views || {};
     if (dash.system) data._system = dash.system;
-    const empty = Object.entries(data).every(([v, rows]) => V22.includes(v) || V23.includes(v) || V25.includes(v) || !rows || !rows.length);
+    const empty = Object.entries(data).every(([v, rows]) => V22.includes(v) || V23.includes(v) || V25.includes(v) || V30.includes(v) || !rows || !rows.length);
     let notice = null;
-    if (empty) notice = aud !== 'all' ? 'Ninguna vista trae datos para «' + lab('aud', aud) + '». ¿Ya marcaste a los testers en la sección Testers?' : await this.diagnose(tk, user);
+    if (empty) notice = dash.ready === false ? 'Supabase está ocupado y todavía no calculó «' + audLabel(aud, data) + '». Toca Actualizar en unos segundos.' : aud !== 'all' ? 'Ninguna vista trae datos para «' + audLabel(aud, data) + '». Revisa los grupos en la sección Testers.' : await this.diagnose(tk, user);
     if (!current()) return;
     const at = dash.refreshed_at ? new Date(dash.refreshed_at) : new Date();
     const email = user.email || 'sesión iniciada';
     // Copia tomada antes de dibujar: el dibujo le agrega datos derivados (_people…) que no se guardan.
     idbSet('dash:' + aud, { views: { ...data }, email, at: at.toISOString() });
-    this.setState({ mode: 'live', data, email, notice, updatedAt: at, syncing, source: 'cache' });
+    this.setState({ mode: 'live', data, email, notice, updatedAt: at, syncing, building: false, source: 'cache' });
   }
 
   // Lectura vista por vista (personas elegidas, o Supabase sin v26).
   async loadViews(tk, userP, current) {
     const today = limaToday();
-    // Personas elegidas: mandan sobre Testers / No testers.
+    // Personas elegidas: mandan sobre los grupos.
     const aud = this.state.pick.length ? { ids: this.state.pick } : this.state.aud;
     // [vista, filtro, audiencia]: las de personas (v22) van sin audiencia.
     const jobs = [];
@@ -225,6 +255,8 @@ class App {
     jobs.push(['analytics_install_daily', 'day=gte.' + addD(today, -89) + '&order=day.asc']);
     jobs.push(['analytics_install_profile', '']);
     jobs.push(['analytics_testers', '']);
+    jobs.push(['analytics_groups', 'order=ord.asc']);
+    jobs.push(['analytics_referrers', 'order=ord.asc']);
     jobs.push(['analytics_milestones', 'order=day.asc']);
     jobs.push(['analytics_app_releases', '']);
     jobs.push(['analytics_merchant_person_daily', 'day=gte.' + addD(today, -89) + '&order=day.asc']);
@@ -236,17 +268,18 @@ class App {
     const sys = await sysP;
     if (sys) data._system = sys;
     const user = await userP;
-    const empty = jobs.every(([v], i) => V22.includes(v) || V23.includes(v) || V25.includes(v) || !res[i].length);
+    const empty = jobs.every(([v], i) => V22.includes(v) || V23.includes(v) || V25.includes(v) || V30.includes(v) || !res[i].length);
     if (failed.length === jobs.length) throw new Error('ninguna vista respondió. ¿Ya corriste agrupay_analytics_v16.sql?');
-    const miss21 = failed.filter((v) => V21.includes(v)), miss22 = failed.filter((v) => V22.includes(v)), miss23 = failed.filter((v) => V23.includes(v)), miss25 = failed.filter((v) => V25.includes(v)), other = failed.filter((v) => !V21.includes(v) && !V22.includes(v) && !V23.includes(v) && !V25.includes(v));
+    const miss21 = failed.filter((v) => V21.includes(v)), miss22 = failed.filter((v) => V22.includes(v)), miss23 = failed.filter((v) => V23.includes(v)), miss25 = failed.filter((v) => V25.includes(v)), miss30 = failed.filter((v) => V30.includes(v)), other = failed.filter((v) => !V21.includes(v) && !V22.includes(v) && !V23.includes(v) && !V25.includes(v) && !V30.includes(v));
     const parts = [];
     if (other.length) parts.push('No se pudieron leer ' + other.length + ' vistas: ' + other.slice(0, 4).join(', ') + (other.length > 4 ? '…' : '') + '.');
     if (miss21.length) parts.push('Faltan las vistas de comercios, hoja de clasificar y suscripciones (' + miss21.length + '). Corre agrupay_analytics_v21_merchants.sql en este proyecto y toca Actualizar.');
-    if (miss22.length) parts.push('Faltan las vistas de testers e hipótesis: corre sql/altanto_analytics_v22_testers.sql (está en este repo) y toca Actualizar.' + (aud !== 'all' ? ' Sin ella, el filtro Testers / No testers no separa nada.' : ''));
+    if (miss22.length) parts.push('Faltan las vistas de testers e hipótesis: corre sql/altanto_analytics_v22_testers.sql (está en este repo) y toca Actualizar.' + (aud !== 'all' ? ' Sin ella, el filtro de grupos no separa nada.' : ''));
+    if (miss30.length && !miss22.length) parts.push('Faltan los grupos y «recomendado por»: corre sql/altanto_analytics_v30_grupos.sql (está en este repo) y toca Actualizar.');
     if (miss23.length) parts.push('Falta la vista de Monitoreo de comercios: corre sql/altanto_analytics_v23_comercios.sql (está en este repo) y toca Actualizar.');
     if (miss25.length) parts.push('Falta la Bitácora: corre sql/altanto_analytics_v25_bitacora.sql (está en este repo) y toca Actualizar.');
     let notice = parts.join(' ') || null;
-    if (!notice && empty) notice = this.state.pick.length ? 'Ninguna vista trae datos de las personas elegidas en este rango.' : aud !== 'all' ? 'Ninguna vista trae datos para «' + lab('aud', aud) + '». ¿Ya marcaste a los testers en la sección Testers?' : await this.diagnose(tk, user);
+    if (!notice && empty) notice = this.state.pick.length ? 'Ninguna vista trae datos de las personas elegidas en este rango.' : aud !== 'all' ? 'Ninguna vista trae datos para «' + audLabel(aud, data) + '». Revisa los grupos en la sección Testers.' : await this.diagnose(tk, user);
     if (!current()) return;
     this.setState({ mode: 'live', data, email: user.email || 'sesión iniciada', notice, updatedAt: new Date(), syncing: false, source: 'views' });
   }
@@ -262,6 +295,7 @@ class App {
     const pick = S.pick.length > 0;
     let dot, head, how;
     if (S.mode === 'demo') { dot = 'var(--c-orange)'; head = 'Datos de ejemplo'; how = 'No se lee Supabase. Entra con Google para ver los datos reales.'; }
+    else if (loading && S.building) { dot = 'var(--c-blue)'; head = 'Calculando este filtro'; how = 'Es la primera vez que se pide «' + audLabel(S.aud, this.data()) + '»: Supabase lo calcula una vez (unos segundos) y desde ahí lo mantiene al día.'; }
     else if (loading) { dot = 'var(--c-blue)'; head = 'Cargando'; how = S.source === 'views' ? 'Personas elegidas: se calcula al momento desde las vistas de Supabase.' : 'Una sola llamada a la caché de Supabase: los números ya están calculados, no se recalcula nada.'; }
     else if (S.syncing) { dot = 'var(--c-blue)'; head = S.source === 'local' ? 'Lo guardado en este navegador' : 'Caché de Supabase'; how = 'Buscando eventos nuevos: Supabase procesa sólo lo que llegó desde la última vez…'; }
     else if (S.source === 'views') { dot = 'var(--pos)'; head = 'En vivo'; how = pick ? 'Personas elegidas: se calcula al momento desde las vistas, sin la caché.' : 'Vista por vista (la caché de v26 no respondió).'; }
@@ -333,7 +367,14 @@ class App {
     }
     else if (a === 'range') { this.setState({ range: +el.dataset.n }); this.saveUI(); }
     else if (a === 'shift') this.shift(+el.dataset.n);
-    else if (a === 'aud') { if (el.dataset.n === this.state.aud && !this.state.pick.length) return; this.setState({ aud: el.dataset.n, pick: [] }); this.saveUI(); if (this.state.mode !== 'demo') this.load(); }
+    else if (a === 'aud') this.setAud(el.dataset.n);
+    else if (a === 'aud-g') {
+      // Prende o apaga un grupo. Con personas elegidas, se parte de lo que había.
+      const D = this.data(), sp = audSpec(this.state.aud, D), g = el.dataset.g;
+      const on = new Set(sp.g || allGroupIds(D));
+      if (on.has(g)) on.delete(g); else on.add(g);
+      this.setAud(audKey({ g: on, r: sp.r }, D));
+    }
     else if (a === 'pick') this.openPicker(true);
     else if (a === 'p-close') this.openPicker(false);
     else if (a === 'p-toggle') { const d = this.picking.sel; const id = el.dataset.id; if (d.has(id)) d.delete(id); else d.add(id); this.paintPicker(); }
@@ -359,11 +400,6 @@ class App {
     else if (a === 'm-save') { const f = this.root.querySelector('[data-mform]'); if (f && f.reportValidity()) this.saveMs(f); }
     else if (a === 'm-del') this.deleteMs();
     else if (a === 'by') { this.setState({ by: el.dataset.n }); this.saveUI(); }
-    else if (a === 't-toggle') { const p = people(this.data()).find((x) => x.id === el.dataset.id); if (p) this.saveTesters([{ install_id: p.id, is_tester: !p.tester }]); }
-    else if (a === 'mark-tf') {
-      const rows = people(this.data()).filter((p) => p.channel === 'testflight' && !p.tester).map((p) => ({ install_id: p.id, is_tester: true }));
-      if (rows.length && window.confirm('¿Marcar como testers las ' + rows.length + ' instalaciones de TestFlight que faltan?')) this.saveTesters(rows);
-    }
     else if (a === 't-edit') this.editTester(el.dataset.id);
     else if (a === 't-close') this.editTester(null);
     else if (a === 't-save') { const f = this.root.querySelector('[data-form]'); if (f && f.reportValidity()) this.saveTesters([this.collectTester(f)]).then((ok) => { if (ok) this.editTester(null); }); }
@@ -380,7 +416,12 @@ class App {
   onChange(e) {
     const k = e.target.dataset.ch;
     if (k === 'from' || k === 'to') { if (!e.target.value) return; const sp = this.span(); sp[k] = e.target.value; const c = this.clampSpan(sp.from, sp.to); this.setState({ from: c.from, to: c.to, range: 'custom' }); this.saveUI(); }
-    else if (k === 'cohort') { this.setState({ cohort: e.target.value }); this.saveUI(); }
+    else if (k === 'aud-r') { const D = this.data(), v = e.target.value; this.setAud(audKey({ g: audSpec(this.state.aud, D).g, r: v && v !== '*' ? new Set([v]) : null }, D)); }
+    else if (k === 'rf') { rosterF = e.target.value; this.paintRoster(); }
+    else if (k === 't-group' || k === 't-ref') {
+      const v = e.target.value === NONE ? null : e.target.value;
+      this.saveTesters([k === 't-group' ? { install_id: e.target.dataset.id, grupo: v } : { install_id: e.target.dataset.id, recommended_by: v }]);
+    }
   }
   go(id) { this.detail = null; window.scrollTo(0, 0); this.setState({ section: id }); this.saveUI({ section: id }); }
 
@@ -514,8 +555,8 @@ class App {
     const f = new FormData(form);
     const txt = (k) => { const v = String(f.get(k) == null ? '' : f.get(k)).trim(); return v || null; };
     const nm = (k) => { const v = txt(k); return v == null || isNaN(+v) ? null : +v; };
-    const row = { install_id: this.editing, alias: txt('alias') || '', is_tester: f.get('is_tester') === 'on', test_start: txt('test_start'), age: nm('age') == null ? null : Math.round(nm('age')) };
-    ['cohort', 'gender', 'iphone', 'persona', 'notes', 's_tool_before', 's_tool_after', 's_pay', 's_fatal'].forEach((k) => (row[k] = txt(k)));
+    const row = { install_id: this.editing, alias: txt('alias') || '', test_start: txt('test_start'), age: nm('age') == null ? null : Math.round(nm('age')) };
+    ['grupo', 'recommended_by', 'gender', 'iphone', 'persona', 'notes', 's_tool_before', 's_tool_after', 's_pay', 's_fatal'].forEach((k) => (row[k] = txt(k)));
     ['s_min_before', 's_min_after', 's_pay_amount'].forEach((k) => (row[k] = nm(k)));
     ['s_matches', 's_replaced', 's_recommended'].forEach((k) => { const v = txt(k); row[k] = v == null ? null : v === 'true'; });
     row.updated_at = new Date().toISOString();
@@ -532,10 +573,29 @@ class App {
       catch (e) { this.setState({ notice: 'No se guardó: ' + e.message }); return false; }
     }
     const list = D.analytics_testers || (D.analytics_testers = []);
-    saved.forEach((r) => { const t = list.find((x) => x.install_id === r.install_id); if (t) Object.assign(t, r); else list.push(Object.assign({ alias: '', is_tester: true }, r)); });
+    saved.forEach((r) => {
+      const t = list.find((x) => x.install_id === r.install_id) || (list.push({ install_id: r.install_id, alias: '', grupo: null, recommended_by: null }), list[list.length - 1]);
+      Object.assign(t, r);
+      if ('grupo' in r) t.is_tester = isTestGroup(D, t.grupo);
+    });
     delete D._people;
-    this.setState({ notice: S.mode !== 'live' ? 'Con los datos de ejemplo los cambios no se guardan: se pierden al recargar.' : S.aud !== 'all' ? 'Guardado. Toca Actualizar para que las demás secciones cuenten a esta persona en su audiencia.' : null });
+    delete D._ms;
+    const live = S.mode === 'live';
+    this.setState({ notice: !live ? 'Con los datos de ejemplo los cambios no se guardan: se pierden al recargar.' : null });
+    // Las demás secciones cuentan por grupo: Supabase recalcula la audiencia y se
+    // vuelve a pedir, una sola vez aunque clasifiques a varios seguidos.
+    if (live && (S.aud !== 'all' || S.pick.length)) { clearTimeout(this._loadT); this._loadT = setTimeout(() => this.load({ quiet: true }), 4000); }
     return true;
+  }
+  // Cambia la audiencia. Se espera un momento antes de pedirla, por si prendes
+  // o apagas varios grupos seguidos.
+  setAud(key) {
+    if (key === this.state.aud && !this.state.pick.length) return;
+    this.setState({ aud: key, pick: [] });
+    this.saveUI();
+    if (this.state.mode === 'demo') return;
+    clearTimeout(this._loadT);
+    this._loadT = setTimeout(() => this.load(), 500);
   }
   // Pestaña activa en móvil: las cuatro principales o «Más» para el resto.
   tab() { const id = this.state.section; return MAIN_TABS.includes(id) ? id : 'mas'; }
@@ -556,7 +616,7 @@ class App {
     if (this.msEdit && host) {
       document.documentElement.classList.add('noscroll');
       const D = this.data();
-      const cohorts = [...new Set((D.analytics_testers || []).map((t) => t.cohort).concat((D.analytics_milestones || []).map((m) => m.cohort)).filter(Boolean))].sort();
+      const cohorts = [...new Set(groupsOf(D).filter((g) => g.is_test).map((g) => g.label).concat((D.analytics_milestones || []).map((m) => m.cohort)).filter(Boolean))];
       host.innerHTML = renderMsEditor(this.msEdit, cohorts, anim);
       if (anim) { const i = host.querySelector('input[name="title"]'); if (i && this.state.wide) i.focus({ preventScroll: true }); }
       return;
@@ -573,7 +633,7 @@ class App {
       if (p) {
         document.documentElement.classList.add('noscroll');
         const opts = (k) => [...new Set(all.map((x) => x[k]).filter(Boolean))].sort();
-        host.innerHTML = renderEditor(p, { cohort: opts('cohort'), persona: opts('persona') }, anim);
+        host.innerHTML = renderEditor(p, { groups: groupsOf(D), refs: refsOf(D), persona: opts('persona') }, anim);
         if (anim) { const i = host.querySelector('input[name="alias"]'); if (i) i.focus({ preventScroll: true }); }
         return;
       }
@@ -669,7 +729,7 @@ class App {
     const { from, to } = this.span();
     const days = [];
     for (let d = from; d <= to; d = addD(d, 1)) days.push(d);
-    const ctx = { D: data, today, start: from, end: to, days, range: days.length, wide: S.wide, aud: S.aud, pick: new Set(S.pick), by: S.by, cohort: S.cohort, cal: { month: this.calMonth(), day: S.calDay, kinds: S.calKinds, auto: S.calAuto } };
+    const ctx = { D: data, today, start: from, end: to, days, range: days.length, wide: S.wide, aud: S.aud, pick: new Set(S.pick), by: S.by, cal: { month: this.calMonth(), day: S.calDay, kinds: S.calKinds, auto: S.calAuto } };
     CUR_SEC = sec.id;
     let built;
     let buildError = null;
@@ -677,9 +737,9 @@ class App {
     this.cards = new Map(built.cards.map((c) => [c.id, c]));
     const t = S.updatedAt ? S.updatedAt.toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit' }) : '';
     const status = loading ? { dot: 'var(--c-blue)', text: 'Cargando…' } : live ? { dot: S.syncing ? 'var(--c-blue)' : 'var(--pos)', text: S.email + (t ? ' · ' + t : '') + (S.syncing ? ' · actualizando…' : '') } : { dot: 'var(--c-orange)', text: 'Datos de ejemplo' };
-    const footer = sec.id === 'pantallas' ? 'Función analytics_screens de Supabase (sql/altanto_analytics_v31_pantallas.sql), en vivo y con el rango elegido. Audiencia: ' + (S.pick.length ? pickCount(S.pick.length) : lab('aud', S.aud)) + '. Hora de Lima; excluye el canal debug.' : sec.own ? 'Tablas reader_* de Supabase (sql/altanto_lectores_v26.sql). La revisión automática corre cada hora y avisa por correo de cada caso nuevo (v30). Qué hacer con cada caso: PROCEDIMIENTO_LECTORES.md.' : (live || loading ? (S.pick.length ? 'En vivo desde las vistas analytics_* de Supabase.' : 'Desde la caché de Supabase, que procesa los eventos nuevos cada 5 minutos y al tocar Actualizar.') : 'Datos de ejemplo con la misma forma que las vistas analytics_*. Entra con una cuenta de analytics_admins para ver los reales.') + ' Audiencia: ' + (S.pick.length ? pickCount(S.pick.length) : lab('aud', S.aud)) + '. Hora de Lima; excluye el canal debug.';
+    const footer = sec.id === 'pantallas' ? 'Función analytics_screens de Supabase (sql/altanto_analytics_v31_pantallas.sql), en vivo y con el rango elegido. Audiencia: ' + (S.pick.length ? pickCount(S.pick.length) : audLabel(S.aud, data)) + '. Hora de Lima; excluye el canal debug.' : sec.own ? 'Tablas reader_* de Supabase (sql/altanto_lectores_v26.sql). La revisión automática corre cada hora y avisa por correo de cada caso nuevo (v30). Qué hacer con cada caso: PROCEDIMIENTO_LECTORES.md.' : (live || loading ? (S.pick.length ? 'En vivo desde las vistas analytics_* de Supabase.' : 'Desde la caché de Supabase, que procesa los eventos nuevos cada 5 minutos y al tocar Actualizar.') : 'Datos de ejemplo con la misma forma que las vistas analytics_*. Entra con una cuenta de analytics_admins para ver los reales.') + ' Audiencia: ' + (S.pick.length ? pickCount(S.pick.length) : audLabel(S.aud, data)) + '. Hora de Lima; excluye el canal debug.';
     // Con los datos de ejemplo sólo las secciones por persona cambian con la audiencia.
-    const audNote = !live && !loading && (S.aud !== 'all' || S.pick.length) && !PEOPLE_SECTIONS.includes(sec.id) ? 'Con los datos de ejemplo, los filtros de audiencia y de personas sólo cambian Hipótesis, Testers y Monitoreo de comercios. Con datos reales filtran todas las secciones.' : null;
+    const audNote = !live && !loading && ((S.aud !== 'all' && S.aud !== 'default') || S.pick.length) && !PEOPLE_SECTIONS.includes(sec.id) ? 'Con los datos de ejemplo, los filtros de audiencia y de personas sólo cambian Hipótesis, Testers y Monitoreo de comercios. Con datos reales filtran todas las secciones.' : null;
     // Las animaciones de entrada sólo corren al cambiar de sección, rango, audiencia o datos.
     const key = [sec.id, from, to, S.aud, S.pick.join(','), S.mode, S.wide, sec.id === 'bitacora' ? this.calMonth() : ''].join('|');
     const enter = key !== this.animKey;
@@ -687,37 +747,59 @@ class App {
     return { loading, live, range, built, buildError, status, footer, enter, audNote };
   }
 
-  // Audiencia, rango (con «Fechas») y, en las secciones por persona, desglose y grupo.
+  // Audiencia (grupos, quién recomendó y personas elegidas), rango (con
+  // «Fechas») y, en Hipótesis, el desglose.
   controls(sec, mobile) {
     const S = this.state, today = limaToday();
     const seg = (act, opts, cur) => `<div class="${mobile ? 'm-seg' : 'seg'}"${mobile ? ` style="grid-template-columns:repeat(${opts.length},1fr)"` : ''}>${opts.map(([v, l]) => `<button class="${String(v) === String(cur) ? 'on' : ''}" data-act="${act}" data-n="${esc(v)}">${esc(l)}</button>`).join('')}</div>`;
-    // Con personas elegidas, ningún botón de audiencia queda marcado.
     if (sec.noAud) return '';
-    const out = [seg('aud', Object.entries(LBL.aud), S.pick.length ? null : S.aud)];
-    const all = people(this.data());
+    const D = this.data(), all = people(D);
+    const out = [this.audControls(all, D)];
     const one = S.pick.length === 1 ? all.find((p) => p.id === S.pick[0]) : null;
     const pl = !S.pick.length ? 'Elegir personas' : one ? one.alias || one.email || one.short : pickCount(S.pick.length);
-    out[0] = `<div class="ctl-row">${out[0]}<button class="pick-btn${S.pick.length ? ' on' : ''}" data-act="pick" aria-haspopup="dialog">${svg('users', 16)}<span>${esc(pl)}</span></button></div>`;
+    const sp = audSpec(S.aud, D);
+    const r = S.pick.length || !sp.r ? '' : sp.r.size === 1 ? [...sp.r][0] : '*';
+    const refSel = `<select class="sel aud-ref${r ? ' on' : ''}" data-ch="aud-r" aria-label="Recomendado por"><option value="">Recomendó: cualquiera</option>${allRefIds(D).map((x) => `<option value="${esc(x)}"${x === r ? ' selected' : ''}>Recomendó: ${esc(rLabel(D, x))}</option>`).join('')}${r === '*' ? '<option value="*" selected>Recomendó: varios</option>' : ''}</select>`;
+    out.push(`<div class="ctl-row">${refSel}<button class="pick-btn${S.pick.length ? ' on' : ''}" data-act="pick" aria-haspopup="dialog">${svg('users', 16)}<span>${esc(pl)}</span></button></div>`);
     if (!sec.fixed) {
       out.push(seg('range', mobile ? [[1, 'Hoy'], [7, '7 d'], [30, '30 d'], [90, '90 d']] : [[1, 'Hoy'], [7, '7 días'], [30, '30 días'], [90, '90 días']], S.range));
       const { from, to } = this.span(), lo = addD(today, -89);
       out.push(`<div class="dates"><button class="dstep" data-act="shift" data-n="-1" aria-label="Rango anterior"${from <= lo ? ' disabled' : ''}>${svg('left', 16)}</button><label><span>Desde</span><input type="date" data-ch="from" value="${esc(from)}" min="${lo}" max="${today}"></label><i>–</i><label><span>Hasta</span><input type="date" data-ch="to" value="${esc(to)}" min="${lo}" max="${today}"></label><button class="dstep" data-act="shift" data-n="1" aria-label="Rango siguiente"${to >= today ? ' disabled' : ''}>${svg('right', 16)}</button></div>`);
     }
     if (sec.id === 'hipotesis') out.push(seg('by', Object.entries(LBL.by), S.by));
-    const cohorts = [...new Set((this.data().analytics_testers || []).map((t) => t.cohort).filter(Boolean))].sort();
-    if (PEOPLE_SECTIONS.includes(sec.id) && cohorts.length) out.push(`<select class="sel" data-ch="cohort" aria-label="Grupo de prueba"><option value="">Todos los grupos</option>${cohorts.map((c) => `<option${c === S.cohort ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select>`);
     // Las personas elegidas, como fichas que se quitan de a una.
     if (S.pick.length) {
       const pm = new Map(all.map((p) => [p.id, p]));
-      out.push(`<div class="pick-chips">${S.pick.slice(0, 8).map((id) => { const p = pm.get(id); return `<button class="pchip" data-act="p-drop" data-id="${esc(id)}" title="Quitar">${esc(p ? p.alias || p.email || p.short : String(id).slice(0, 8))}${svg('close', 12)}</button>`; }).join('')}${S.pick.length > 8 ? `<span class="pchip more">+${S.pick.length - 8}</span>` : ''}<button class="pchip clear" data-act="aud" data-n="${esc(S.aud)}">Quitar filtro</button></div>`);
+      out.push(`<div class="pick-chips">${S.pick.slice(0, 8).map((id) => { const p = pm.get(id); return `<button class="pchip" data-act="p-drop" data-id="${esc(id)}" title="Quitar">${esc(p ? p.alias || p.email || p.short : String(id).slice(0, 8))}${svg('close', 12)}</button>`; }).join('')}${S.pick.length > 8 ? `<span class="pchip more">+${S.pick.length - 8}</span>` : ''}<button class="pchip clear" data-act="aud" data-n="${esc(S.aud)}">Quitar personas elegidas</button></div>`);
     }
     return out.join('');
   }
 
+  // Un chip por grupo (se prenden y apagan; el número es cuántas personas
+  // tiene) y, debajo, los atajos y qué se está excluyendo por defecto.
+  audControls(all, D) {
+    const S = this.state, sp = audSpec(S.aud, D), pickOn = S.pick.length > 0;
+    const n = (g) => all.filter((p) => p.group === g).length;
+    const chips = allGroupIds(D).map((g) => {
+      const on = !pickOn && (!sp.g || sp.g.has(g));
+      return `<button class="kchip gchip${on ? ' on' : ''}" data-act="aud-g" data-g="${esc(g)}" style="--c:${gColor(D, g)}" aria-pressed="${on}" title="${on ? 'Quitar' : 'Incluir'} ${esc(gLabel(D, g))}"><i></i>${esc(gLabel(D, g))}<small>${n(g)}</small></button>`;
+    }).join('');
+    const off = groupsOf(D).filter((g) => g.default_off).map((g) => g.label);
+    const testers = audKey(audSpec('testers', D), D);
+    const cur = pickOn ? '' : S.aud;
+    const pre = [['default', 'Por defecto'], ['all', 'Todos'], [testers, 'Solo testers']].filter((x, i, xs) => xs.findIndex((y) => y[0] === x[0]) === i)
+      .map(([k, l]) => `<button class="aud-pre${k === cur ? ' on' : ''}" data-act="aud" data-n="${esc(k)}">${esc(l)}</button>`).join('');
+    const hint = !pickOn && S.aud === 'default' && off.length ? `<span class="aud-note">Sin ${esc(off.join(', '))}, por defecto.</span>` : '';
+    return `<div class="aud"><div class="aud-chips" role="group" aria-label="Grupos">${chips}</div><div class="aud-line">${hint}${pre}</div></div>`;
+  }
+
   render() {
     if (this.state.mode === 'loading') this.detail = null;
+    // La lista de instalaciones no vuelve arriba al guardar el grupo de alguien.
+    const rl = this.root.querySelector('.rr-list'), rlY = rl ? rl.scrollTop : 0;
     this.root.className = this.state.wide ? 'app' : 'app m';
     if (this.state.wide) this.renderDesktop(); else this.renderMobile();
+    if (rlY) { const n = this.root.querySelector('.rr-list'); if (n) n.scrollTop = rlY; }
     this.paintDetail(false);
     // Lectores y Pantallas dibujan su parte en su propio elemento, que se muda a [data-own].
     const host = this.root.querySelector('[data-own]');
@@ -909,13 +991,15 @@ function pickList(hits, sel) {
   const max = 300;
   return `<div class="pick-list">${hits.slice(0, max).map((p) => { const on = sel.has(p.id); return `<button class="pk${on ? ' on' : ''}" data-act="p-toggle" data-id="${esc(p.id)}" role="checkbox" aria-checked="${on}">
       <span class="pk-box">${on ? svg('check', 14) : ''}</span>
-      <span class="pk-main"><span class="pk-title"><code>${esc(p.short)}</code>${p.alias ? `<b>${esc(p.alias)}</b>` : ''}${p.tester ? '<span class="pk-tag">Tester</span>' : ''}</span><span class="pk-sub">${esc([p.email, p.persona, p.iphone, p.channel ? lab('channel', p.channel) : ''].filter(Boolean).join(' · ') || '—')}</span></span>
+      <span class="pk-main"><span class="pk-title"><code>${esc(p.short)}</code>${p.alias ? `<b>${esc(p.alias)}</b>` : ''}${p.group !== NONE ? `<span class="pk-tag" style="--c:${p.gc}"><i></i>${esc(p.glabel)}</span>` : ''}</span><span class="pk-sub">${esc([p.email, p.persona, p.iphone, p.channel ? lab('channel', p.channel) : ''].filter(Boolean).join(' · ') || '—')}</span></span>
       <span class="pk-days">${esc(p.last ? fd(p.last) : '')}</span>
     </button>`; }).join('')}</div>${hits.length > max ? `<div class="rr-more">Mostrando ${max} de ${hits.length}. Afina la búsqueda.</div>` : ''}`;
 }
 // Las que se arman persona por persona (v22): cambian con la audiencia también con los datos de ejemplo.
 const PEOPLE_SECTIONS = ['hipotesis', 'testers', 'monitoreo'];
 let rosterQ = '';
+// Filtro de grupo de la lista de instalaciones ('' = todos, 'none' = sin clasificar).
+let rosterF = '';
 
 function renderKpi(k, i) {
   const def = guideDef(k.label);
@@ -1098,9 +1182,11 @@ function renderBody(c, mobile, full) {
       ${c.items.length ? `<div class="tl-list">${c.items.map((m) => msItem(m, true)).join('')}</div>` : '<div class="empty">Nada con estos filtros.</div>'}</div>`;
   }
   if (t === 'roster') {
-    const tf = c.people.filter((p) => p.channel === 'TestFlight' && !p.tester).length;
+    const n = (g) => c.people.filter((p) => p.group === g).length;
+    const opt = (v, l) => `<option value="${esc(v)}"${v === rosterF ? ' selected' : ''}>${esc(l)}</option>`;
+    const filt = `<select class="sel" data-ch="rf" aria-label="Mostrar grupo">${opt('', 'Todos los grupos (' + c.people.length + ')')}${opt(NONE, 'Sin clasificar (' + n(NONE) + ')')}${c.groups.map((g) => opt(g.id, g.label + ' (' + n(g.id) + ')')).join('')}</select>`;
     return `<div class="roster">
-      <div class="roster-tools"><input class="roster-q" type="search" data-q value="${esc(rosterQ)}" placeholder="Busca por ID, correo, alias o persona" aria-label="Buscar instalación">${tf ? `<button class="pill ghost" data-act="mark-tf">Marcar ${tf} de TestFlight</button>` : ''}</div>
+      <div class="roster-tools"><input class="roster-q" type="search" data-q value="${esc(rosterQ)}" placeholder="Busca por ID, correo, alias o persona" aria-label="Buscar instalación">${filt}</div>
       <div data-rlist>${rosterList(c)}</div>
     </div>`;
   }
@@ -1108,16 +1194,20 @@ function renderBody(c, mobile, full) {
 }
 
 // Las filas de la lista de instalaciones que coinciden con la búsqueda.
+// Cada fila: quién es, sus días y dos listas que guardan al momento: el grupo
+// y quién la recomendó.
 function rosterList(c) {
   const q = fold(rosterQ.trim());
-  const hit = c.people.filter((p) => !q || [p.id, p.alias, p.email, p.persona, p.cohort, p.iphone].some((v) => fold(v).includes(q)));
+  const hit = c.people.filter((p) => (!rosterF || p.group === rosterF) && (!q || [p.id, p.alias, p.email, p.persona, p.glabel, p.rlabel, p.iphone].some((v) => fold(v).includes(q))));
   const max = 200;
   if (!c.people.length) return `<div class="empty">Todavía no hay instalaciones. Corre sql/altanto_analytics_v22_testers.sql y toca Actualizar.</div>`;
-  if (!hit.length) return `<div class="empty">Ninguna instalación coincide con «${esc(rosterQ)}»</div>`;
-  return `<div class="rr-list">${hit.slice(0, max).map((p) => `<div class="rr${p.tester ? ' on' : ''}">
-      <button class="chk${p.tester ? ' on' : ''}" data-act="t-toggle" data-id="${esc(p.id)}" role="switch" aria-checked="${p.tester}" aria-label="Tester ${esc(p.short)}"><i></i></button>
-      <div class="rr-main"><div class="rr-title"><code>${esc(p.short)}</code>${p.alias ? `<b>${esc(p.alias)}</b>` : `<span class="rr-muted">${p.tester ? 'Sin alias' : 'No tester'}</span>`}</div><div class="rr-sub">${esc([p.email, p.persona, p.iphone, p.channel, p.cohort].filter(Boolean).join(' · ') || '—')}</div></div>
+  if (!hit.length) return `<div class="empty">${rosterQ ? 'Ninguna instalación coincide con «' + esc(rosterQ) + '»' : rosterF === NONE ? 'No queda nadie sin clasificar.' : 'Nadie en este grupo todavía.'}</div>`;
+  const gOpts = (cur) => `<option value="${NONE}"${cur === NONE ? ' selected' : ''}>Sin clasificar</option>` + c.groups.map((g) => `<option value="${esc(g.id)}"${g.id === cur ? ' selected' : ''}>${esc(g.label)}</option>`).join('');
+  const rOpts = (cur) => `<option value="${NONE}"${cur === NONE ? ' selected' : ''}>Recomendó: —</option>` + c.refs.map((r) => `<option value="${esc(r.id)}"${r.id === cur ? ' selected' : ''}>${esc(r.label)}</option>`).join('');
+  return `<div class="rr-list">${hit.slice(0, max).map((p) => `<div class="rr${p.group === NONE ? ' none' : ''}" style="--gc:${p.gc}">
+      <div class="rr-main"><div class="rr-title"><code>${esc(p.short)}</code>${p.alias ? `<b>${esc(p.alias)}</b>` : `<span class="rr-muted">Sin alias</span>`}</div><div class="rr-sub">${esc([p.email, p.persona, p.iphone, p.channel].filter(Boolean).join(' · ') || '—')}</div></div>
       <div class="rr-days">${esc(fd(p.first))} → ${esc(fd(p.last))}<small>${esc(N(p.days))} días con datos</small></div>
+      <div class="rr-sel"><select class="sel rr-g" data-ch="t-group" data-id="${esc(p.id)}" aria-label="Grupo de ${esc(p.alias || p.short)}">${gOpts(p.group)}</select><select class="sel rr-r" data-ch="t-ref" data-id="${esc(p.id)}" aria-label="Quién recomendó a ${esc(p.alias || p.short)}">${rOpts(p.ref)}</select></div>
       <button class="pill ghost small" data-act="t-edit" data-id="${esc(p.id)}">Editar</button>
     </div>`).join('')}</div>${hit.length > max ? `<div class="rr-more">Mostrando ${max} de ${hit.length}. Busca por el inicio del ID para encontrar a alguien.</div>` : ''}`;
 }
@@ -1141,8 +1231,8 @@ function renderEditor(p, opts, anim) {
         <div class="fsec">Perfil</div>
         <div class="fgrid">
           ${fld('Alias', inp('alias', 'text', ' maxlength="40" placeholder="Un alias, no el nombre completo"'))}
-          <label class="fld fchk"><input type="checkbox" name="is_tester"${p.tester || !p.saved ? ' checked' : ''}><span>Es tester</span></label>
-          ${fld('Grupo de prueba', inp('cohort', 'text', ' list="dl-cohort" maxlength="40" placeholder="Prueba 1"'))}
+          ${fld('Grupo', `<select name="grupo"><option value="">Sin clasificar</option>${opts.groups.map((g) => `<option value="${esc(g.id)}"${g.id === p.group ? ' selected' : ''}>${esc(g.label)}</option>`).join('')}</select>`)}
+          ${fld('Recomendado por', `<select name="recommended_by"><option value="">—</option>${opts.refs.map((r) => `<option value="${esc(r.id)}"${r.id === p.ref ? ' selected' : ''}>${esc(r.label)}</option>`).join('')}</select>`)}
           ${fld('Día 1 de su prueba', inp('test_start', 'date'), '')}
           ${fld('Edad', inp('age', 'number', ' min="10" max="100" step="1" inputmode="numeric"'))}
           ${fld('Género', sel('gender', Object.entries(LBL.gender)))}
@@ -1163,7 +1253,7 @@ function renderEditor(p, opts, anim) {
           ${fld('H6 · Si la app dejara de existir…', sel('s_fatal', Object.entries(LBL.fatal)))}
           ${fld('H7 · ¿Habló de la app o la recomendó?', yn('s_recommended'))}
         </div>
-        ${dl('dl-cohort', opts.cohort)}${dl('dl-persona', opts.persona)}
+        ${dl('dl-persona', opts.persona)}
         <div class="factions"><button type="button" class="pill" data-act="t-close">Cancelar</button><button type="button" class="pill primary" data-act="t-save">Guardar</button></div>
       </form>
     </div>`;
@@ -1214,11 +1304,11 @@ function renderMsEditor(m, cohorts, anim) {
       </div>
       <form class="dlg-body" data-mform onsubmit="return false">
         <div class="fgrid">
-          ${fld('Qué pasó', `<input name="title" type="text" required maxlength="200" value="${v('title')}" placeholder="Llamada con 5 testers de Prueba 1">`, 'wide')}
+          ${fld('Qué pasó', `<input name="title" type="text" required maxlength="200" value="${v('title')}" placeholder="Llamada con 5 de Testers 1">`, 'wide')}
           ${fld('Tipo', `<select name="kind">${MKIND_MANUAL.map((k) => `<option value="${k}"${(m.kind || 'other') === k ? ' selected' : ''}>${esc(mkLab(k))}</option>`).join('')}</select>`)}
           ${fld('Fecha', `<input name="day" type="date" required value="${v('day')}">`)}
           ${fld('Hasta (si dura varios días)', `<input name="end_day" type="date" value="${v('end')}">`)}
-          ${fld('Grupo de testers', `<input name="cohort" type="text" list="dl-mcohort" maxlength="40" value="${v('cohort')}" placeholder="Prueba 1">`)}
+          ${fld('Grupo de testers', `<input name="cohort" type="text" list="dl-mcohort" maxlength="40" value="${v('cohort')}" placeholder="Testers 1">`)}
           ${fld('Versión de la app', `<input name="version" type="text" maxlength="20" value="${v('version')}" placeholder="3.8.4">`)}
           ${fld('Enlace', `<input name="link" type="url" maxlength="500" value="${v('link')}" placeholder="https://miro.com/…">`)}
           ${fld('Notas: qué aprendimos o decidimos', `<textarea name="notes" rows="4" maxlength="2000">${v('notes')}</textarea>`, 'wide')}

@@ -22,6 +22,7 @@ de un administrador. Sin sesión muestra datos de ejemplo con la misma forma.
 | `sql/altanto_analytics_v27_sistema.sql` | Estado de los datos y espacio de la base, para el Resumen. |
 | `sql/altanto_analytics_v28_monitoreo.sql` | Sección Sistema: pasadas de la caché, tiempos de carga del panel y llegada de eventos. |
 | `sql/altanto_analytics_v29_alertas.sql` | Alertas por correo (Resend) cuando algo de Sistema falla. |
+| `sql/altanto_analytics_v30_grupos.sql` | Grupos (Testers 1, Testers 2, Otros, Admin) y «recomendado por» de cada persona; filtro por grupos en todo el panel (por defecto sin Admin) y caché por audiencia. |
 | `sql/altanto_analytics_v23_comercios.sql` | Cadenas de comercios, comercios por persona (Monitoreo de comercios) y el correo de entrada en el perfil. |
 | `js/pantallas.js`, `pantallas.css` | Sección Pantallas: Resumen, Movimientos, Metas, Amigos y el «+» dibujados como en la app, con mapa de calor, ranking, embudos y lo principal. |
 | `sql/altanto_analytics_v31_pantallas.sql` | `analytics_screens(p_from, p_to)`: lo que dibuja la sección Pantallas, en vivo, con el rango y la audiencia del panel. |

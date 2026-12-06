@@ -11,7 +11,7 @@ const COL = { a: 'var(--c-orange)', ink: 'var(--c-ink)', blue: 'var(--c-blue)', 
 const SECTIONS = [
   { id: 'resumen', label: 'Resumen', desc: 'Usuarios activos, instalaciones nuevas y qué trae a la gente de vuelta.' },
   { id: 'hipotesis', label: 'Hipótesis', desc: 'Cada hipótesis de la prueba contra su meta, persona por persona y día a día. Se mide al cierre del rango.' },
-  { id: 'testers', label: 'Testers', desc: 'Quién es tester y quién no, su perfil, su encuesta y cómo se mueve cada uno.' },
+  { id: 'testers', label: 'Testers', desc: 'En qué grupo está cada persona y quién la recomendó, su perfil, su encuesta y cómo se mueve cada uno.' },
   { id: 'bitacora', label: 'Bitácora', desc: 'Calendario de lo que hacemos: grupos de testers, versiones, conversaciones y cambios, y cómo se movieron las métricas antes y después.', fixed: true, noAud: true },
   { id: 'activacion', label: 'Activación y retención', desc: 'Onboarding por cohorte, hitos y retención D1 / D7 / D30.' },
   { id: 'uso', label: 'Uso', desc: 'Pantallas, toques, navegación y funciones.' },
@@ -49,13 +49,67 @@ const LBL = {
   notif: { imported: 'Importados', payment_reminder: 'Recordatorio de pago', debt_reminder: 'Recordatorio de deuda', recurring: 'Recurrente', budget: 'Presupuesto', category_limit: 'Límite de categoría', other: 'Otro' },
   unlock: { ok: 'Correcto', cancelled: 'Cancelado', not_recognized: 'No reconocido', lockout: 'Bloqueado' },
   channel: { testflight: 'TestFlight', appstore: 'App Store', development: 'Xcode' },
-  aud: { all: 'Todos', testers: 'Testers', others: 'No testers' },
   gender: { f: 'Mujer', m: 'Hombre', otro: 'Otro' },
   pay: { si: 'Sí pagaría', tal_vez: 'Tal vez', no: 'No pagaría' },
   fatal: { muy: 'Muy decepcionado', algo: 'Algo decepcionado', nada: 'Nada decepcionado' },
   by: { persona: 'User persona', gender: 'Género', age: 'Edad', iphone: 'iPhone' },
 };
 const lab = (d, k) => (k == null ? '—' : (LBL[d] && LBL[d][k]) || k);
+
+// ── Grupos y audiencia (v30) ─────────────────────────────────────────────
+// Cada persona tiene un grupo (Testers 1, Testers 2, Otros, Admin…) y quién la
+// recomendó. «none» es «sin clasificar» / «sin dato». Las listas llegan de
+// Supabase (analytics_groups, analytics_referrers); éstas son las de partida.
+const NONE = 'none';
+const GROUPS0 = [{ id: 'tester1', label: 'Testers 1', ord: 1, is_test: true, default_off: false }, { id: 'tester2', label: 'Testers 2', ord: 2, is_test: true, default_off: false }, { id: 'otros', label: 'Otros', ord: 3, is_test: false, default_off: false }, { id: 'admin', label: 'Admin', ord: 4, is_test: false, default_off: true }];
+const REFS0 = [{ id: 'alejo', label: 'Alejo', ord: 1 }, { id: 'motto', label: 'Motto', ord: 2 }, { id: 'hugo', label: 'Hugo', ord: 3 }, { id: 'val', label: 'Val', ord: 4 }, { id: 'otro', label: 'Otro', ord: 9 }];
+const byOrd = (a, b) => (+a.ord || 0) - (+b.ord || 0) || (a.id < b.id ? -1 : 1);
+const groupsOf = (D) => (D && D.analytics_groups && D.analytics_groups.length ? D.analytics_groups : GROUPS0).slice().sort(byOrd);
+const refsOf = (D) => (D && D.analytics_referrers && D.analytics_referrers.length ? D.analytics_referrers : REFS0).slice().sort(byOrd);
+const GPAL = ['var(--c-orange)', 'var(--c-yellow)', 'var(--c-blue)', 'var(--c-ink)', 'var(--c-green)'];
+const gColor = (D, id) => { if (!id || id === NONE) return 'var(--c-sand)'; const i = groupsOf(D).findIndex((g) => g.id === id); return GPAL[Math.max(0, i) % GPAL.length]; };
+const gLabel = (D, id) => (!id || id === NONE ? 'Sin clasificar' : (groupsOf(D).find((g) => g.id === id) || { label: id }).label);
+const rLabel = (D, id) => (!id || id === NONE ? 'Sin dato' : (refsOf(D).find((r) => r.id === id) || { label: id }).label);
+const isTestGroup = (D, id) => !!(groupsOf(D).find((g) => g.id === id) || {}).is_test;
+// Ids de todos los grupos (y «sin clasificar»), en el orden de la lista.
+const allGroupIds = (D) => groupsOf(D).map((g) => g.id).concat(NONE);
+const allRefIds = (D) => refsOf(D).map((r) => r.id).concat(NONE);
+
+// Audiencia: 'all', 'default' (todos menos los grupos «fuera por defecto»,
+// Admin) o 'seg:g=tester1,tester2;r=alejo'. Es la misma forma que entiende
+// Supabase (analytics_aud_norm): listas ordenadas y sin `g=` / `r=` cuando
+// van todos. `audSpec` la abre en { g, r }: Set de ids o null (= todos).
+function audSpec(key, D) {
+  const gs = groupsOf(D);
+  if (key === 'default') { const on = gs.filter((g) => !g.default_off).map((g) => g.id); return { g: on.length === gs.length ? null : new Set(on.concat(NONE)), r: null }; }
+  if (key === 'testers') return { g: new Set(gs.filter((g) => g.is_test).map((g) => g.id)), r: null };
+  if (!/^seg:/.test(key || '')) return { g: null, r: null };
+  const part = (k) => { const x = new RegExp('[:;]' + k + '=([^;]*)').exec(key); return x ? new Set(x[1].split(',').filter(Boolean)) : null; };
+  return { g: part('g'), r: part('r') };
+}
+function audKeyRaw(spec, D) {
+  const norm = (s, all) => { if (!s) return null; const xs = [...new Set([...s].filter((x) => all.includes(x)))].sort(); return all.every((x) => xs.includes(x)) ? null : xs; };
+  const g = norm(spec.g, allGroupIds(D)), r = norm(spec.r, allRefIds(D));
+  if (!g && !r) return 'all';
+  return 'seg:' + [g && 'g=' + g.join(','), r && 'r=' + r.join(',')].filter(Boolean).join(';');
+}
+function audKey(spec, D) {
+  const k = audKeyRaw(spec, D);
+  return k !== 'all' && k === audKeyRaw(audSpec('default', D), D) ? 'default' : k;
+}
+// «Todos», «Todos menos Admin», «Testers 1 + Testers 2 · recomendados por Alejo»…
+function audLabel(key, D) {
+  if (key === 'all') return 'Todos';
+  const s = audSpec(key, D), ids = allGroupIds(D);
+  let g = 'Todos';
+  if (s.g) {
+    const on = ids.filter((x) => s.g.has(x)), off = ids.filter((x) => !s.g.has(x));
+    const list = (xs) => xs.map((x) => gLabel(D, x)).join(', ').replace(/, ([^,]*)$/, ' y $1');
+    g = !on.length ? 'Nadie' : off.length < on.length ? 'Todos menos ' + list(off) : list(on);
+  }
+  const r = s.r ? 'recomendados por ' + allRefIds(D).filter((x) => s.r.has(x)).map((x) => rLabel(D, x)).join(' o ') : '';
+  return [g, r].filter(Boolean).join(' · ');
+}
 
 const limaToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Lima' }).format(new Date());
 // Día y hora de Lima de un instante: «2026-11-23» y «2026-11-23T14».
@@ -244,10 +298,16 @@ function makeDemo() {
       push('analytics_install_daily', { install_id: id, day: d, channel, app_version: '1.5.0', events: sessions * 20, sessions, opens: sessions + ri(0, 2), action_sessions: Math.max(0, sessions - (r() < 0.4 ? 1 : 0)), value_actions: r() < eng ? ri(1, 6) : 0, movements_created: ri(0, 1), classified: ri(0, 4), rules: r() < 0.1 ? 1 : 0, email_movements: email, card_movements: card, card_auto: cardAuto, card_corrected: cardAuto && r() < 0.25 ? 1 : 0, connected: n === 1 && conn ? 1 : 0, onboarding_finished: n === 1 && (conn || r() < 0.5) ? 1 : 0, goals_created: 0, goals_views: r() < 0.12 ? 1 : 0, invites: r() < 0.03 ? 1 : 0, assistant: r() < 0.05 ? 1 : 0, crashes: r() < 0.01 ? 1 : 0, errors: r() < 0.05 ? 1 : 0, minutes: Math.round((2 + r() * 8) * sessions * 10) / 10 });
     }
     push('analytics_install_profile', { install_id: id, first_day: first, last_day: last, first_version: '1.5.0', last_version: '1.5.0', channel, device: pick(DEV), os: 'iOS 18.6', preexisting: false, onboarding_step_order: conn ? 11 : 5, onboarding_last_step: conn ? 'finished' : 'connect_tapped' });
-    if (!tester) continue;
+    // v30: el equipo (Admin), algunos en «Otros» y el resto sin clasificar.
+    if (!tester) {
+      const ref = REFS0[(k - NAMES.length) % 4];
+      if (k < NAMES.length + 4) push('analytics_testers', { install_id: id, alias: 'Equipo · ' + ref.label, is_tester: false, grupo: 'admin', recommended_by: ref.id });
+      else if (k < NAMES.length + 8) push('analytics_testers', { install_id: id, alias: '', is_tester: false, grupo: 'otros', recommended_by: k % 2 ? 'otro' : null });
+      continue;
+    }
     // Responde la encuesta final quien ya pasó su día 14.
     const done = first <= addD(today, -13) && r() < 0.9, before = ri(30, 90);
-    push('analytics_testers', { install_id: id, alias: NAMES[k], is_tester: true, cohort: 'Prueba 1', test_start: first, age: ri(19, 48), gender: r() < 0.5 ? 'f' : 'm', iphone: null, persona: PERS[k % 3], notes: null, s_min_before: before, s_min_after: done ? Math.round(before * (0.25 + r() * 0.6)) : null, s_matches: done ? r() < 0.88 : null, s_tool_before: pick(['Excel', 'Cuaderno', 'App del banco', 'Nada']), s_tool_after: done ? pick(['AlTanto', 'AlTanto', 'AlTanto y Excel', 'Excel']) : null, s_replaced: done ? r() < 0.7 : null, s_pay: done ? pick(['si', 'tal_vez', 'no', 'no']) : null, s_pay_amount: done ? pick([0, 5, 10, 15]) : null, s_fatal: done ? pick(['muy', 'algo', 'algo', 'nada']) : null, s_recommended: done ? r() < 0.45 : null });
+    push('analytics_testers', { install_id: id, alias: NAMES[k], is_tester: true, grupo: k < 9 ? 'tester1' : 'tester2', recommended_by: REFS0[k % 4].id, test_start: first, age: ri(19, 48), gender: r() < 0.5 ? 'f' : 'm', iphone: null, persona: PERS[k % 3], notes: null, s_min_before: before, s_min_after: done ? Math.round(before * (0.25 + r() * 0.6)) : null, s_matches: done ? r() < 0.88 : null, s_tool_before: pick(['Excel', 'Cuaderno', 'App del banco', 'Nada']), s_tool_after: done ? pick(['AlTanto', 'AlTanto', 'AlTanto y Excel', 'Excel']) : null, s_replaced: done ? r() < 0.7 : null, s_pay: done ? pick(['si', 'tal_vez', 'no', 'no']) : null, s_pay_amount: done ? pick([0, 5, 10, 15]) : null, s_fatal: done ? pick(['muy', 'algo', 'algo', 'nada']) : null, s_recommended: done ? r() < 0.45 : null });
   }
   // v23: comercios por persona (sale de los consumos con tarjeta de cada día) y
   // el correo de entrada de la mayoría de los testers. Va al final para no
@@ -286,17 +346,19 @@ function makeDemo() {
       }
     }
   });
-  const alias = new Map((D.analytics_testers || []).map((t) => [t.install_id, t.alias]));
+  const alias = new Map((D.analytics_testers || []).filter((t) => t.is_tester).map((t) => [t.install_id, t.alias]));
   (D.analytics_install_profile || []).forEach((x) => { const a = alias.get(x.install_id); if (a && r() < 0.75) x.login_email = a.toLowerCase().replace('é', 'e').replace('í', 'i').replace('ó', 'o') + '.tester@gmail.com'; });
   // v25: versiones y hitos de ejemplo, fijos (sin el azar) para no mover el resto.
   [['1.4.0', 'testflight', -40, 6], ['1.4.1', 'testflight', -26, 9], ['1.5.0', 'testflight', -12, 14], ['1.5.0', 'appstore', -9, 30]].forEach(([version, channel, d, installs]) => push('analytics_app_releases', { version, channel, first_day: addD(today, d), last_day: today, installs }));
   [[-20, null, 'decision', 'Definimos las hipótesis H0 a H10', 'En Miro, con metas y cómo medir cada una.'],
     [-19, null, 'campaign', 'Invitación a testers por WhatsApp', '30 invitados, 14 aceptaron.'],
-    [-11, null, 'tester_talk', 'Llamada con 5 testers de Prueba 1', 'Piden ver los gastos por tarjeta y les cuesta encontrar Metas.'],
+    [-11, null, 'tester_talk', 'Llamada con 5 de Testers 1', 'Piden ver los gastos por tarjeta y les cuesta encontrar Metas.'],
     [-8, null, 'product_change', 'Directorio de comercios más grande', '+120 comercios de Lima en el directorio.'],
     [-3, null, 'incident', 'Gmail dejó de leer BBVA por 6 horas', 'BBVA cambió el formato del correo; arreglado en el lector.'],
-    [3, 7, 'interview', 'Entrevistas finales de Prueba 1', 'H4 (pago) y H7 (recomendación).'],
-    [6, null, 'cohort_start', 'Empieza Prueba 2', '20 testers nuevos, más Despistados.']].forEach(([d, e, kind, title, notes], i) => push('analytics_milestones', { id: 'demo-' + i, day: addD(today, d), end_day: e == null ? null : addD(today, e), kind, title, notes, cohort: kind === 'cohort_start' ? 'Prueba 2' : null, version: null, link: null, created_by: 'equipo@altanto.pe' }));
+    [3, 7, 'interview', 'Entrevistas finales de Testers 1', 'H4 (pago) y H7 (recomendación).'],
+    [6, null, 'cohort_start', 'Empieza Testers 2', '20 testers nuevos, más Despistados.']].forEach(([d, e, kind, title, notes], i) => push('analytics_milestones', { id: 'demo-' + i, day: addD(today, d), end_day: e == null ? null : addD(today, e), kind, title, notes, cohort: kind === 'cohort_start' ? 'Testers 2' : null, version: null, link: null, created_by: 'equipo@altanto.pe' }));
+  D.analytics_groups = GROUPS0.slice();
+  D.analytics_referrers = REFS0.slice();
   // Estado de los datos y espacio (v27), con la forma de analytics_system().
   const MBb = 1024 * 1024;
   D._system = {
@@ -367,10 +429,12 @@ const V22 = ['analytics_install_daily', 'analytics_install_profile', 'analytics_
 const V23 = ['analytics_merchant_person_daily'];
 // Las que agrega sql/altanto_analytics_v25_bitacora.sql (Bitácora).
 const V25 = ['analytics_milestones', 'analytics_app_releases'];
+// Las listas de grupos y recomendadores de sql/altanto_analytics_v30_grupos.sql.
+const V30 = ['analytics_groups', 'analytics_referrers'];
 
-// `aud` (testers / others) viaja en el encabezado x-audience, que v22 lee en
-// analytics_ev para que cada vista cuente sólo a esa audiencia.
-// `aud`: 'testers', 'others', 'all' o { ids: [install_id…] } para personas elegidas (v24).
+// La audiencia viaja en el encabezado x-audience, que analytics_ev lee para
+// que cada vista cuente sólo a esa audiencia (v22, v30).
+// `aud`: 'all', 'default', 'seg:…' o { ids: [install_id…] } para personas elegidas (v24).
 async function fetchView(view, filter, token, aud) {
   let out = [];
   const headers = { apikey: SB_KEY, Authorization: 'Bearer ' + token };
@@ -388,7 +452,8 @@ async function fetchView(view, filter, token, aud) {
 }
 
 // v26 (sql/altanto_analytics_v26_rendimiento.sql): todo el panel en una llamada,
-// desde la caché que Supabase mantiene al día. `aud`: 'all', 'testers' u 'others'.
+// desde la caché que Supabase mantiene al día. `aud`: 'all', 'default' o 'seg:…'.
+// Con v30 trae `ready: false` si esa audiencia todavía no está calculada.
 // Devuelve null si no se puede usar (sin v26, o la cuenta no es administradora):
 // entonces el panel lee las vistas una por una y explica qué falta.
 async function fetchDashboard(token, aud) {
@@ -420,10 +485,14 @@ async function fetchSystem(token) {
   return res.ok ? res.json() : null;
 }
 
-// Procesa en Supabase sólo los eventos que llegaron desde la última vez.
+// Procesa en Supabase sólo los eventos que llegaron desde la última vez, para
+// Todos y para la audiencia que se está mirando (v30; la calcula si es nueva).
 // { status: 'ok' } si cambió algo; 'fresh' si no había nada nuevo; 'busy' si ya corría.
-async function refreshCache(token) {
-  const res = await fetch(SB_URL + '/rest/v1/rpc/analytics_refresh', { method: 'POST', headers: { apikey: SB_KEY, Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }, body: '{}' });
+async function refreshCache(token, aud) {
+  const body = aud && aud !== 'all' ? JSON.stringify({ p_aud: aud }) : '{}';
+  let res = await fetch(SB_URL + '/rest/v1/rpc/analytics_refresh', { method: 'POST', headers: { apikey: SB_KEY, Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }, body });
+  // Sin v30 no existe p_aud: se pide como antes.
+  if (res.status === 404 && body !== '{}') res = await fetch(SB_URL + '/rest/v1/rpc/analytics_refresh', { method: 'POST', headers: { apikey: SB_KEY, Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }, body: '{}' });
   if (!res.ok) throw new Error('analytics_refresh respondió ' + res.status);
   return res.json();
 }
@@ -610,7 +679,9 @@ function people(D) {
     const days = dm.get(x.install_id) || new Map();
     const ds = [...days.keys()].sort();
     const first = sd(x.first_day) || ds[0] || null;
-    return { id: x.install_id, short: String(x.install_id).slice(0, 8), alias: t.alias || '', email: x.login_email || '', tester: !!t.is_tester, saved: !!t.install_id, s: t, cohort: t.cohort || '', start: sd(t.test_start) || first, first, last: ds[ds.length - 1] || sd(x.last_day), channel: x.channel || '', device: x.device || '', iphone: t.iphone || devName(x.device), persona: t.persona || '', gender: t.gender || '', age: t.age, step: x.onboarding_last_step || null, days };
+    // Sin v30 (no hay columna grupo), lo marcado como tester cuenta como el primer grupo de prueba.
+    const grp = t.grupo !== undefined ? t.grupo || NONE : t.is_tester ? (groupsOf(D).find((g) => g.is_test) || { id: NONE }).id : NONE;
+    return { id: x.install_id, short: String(x.install_id).slice(0, 8), alias: t.alias || '', email: x.login_email || '', group: grp, glabel: gLabel(D, grp), gc: gColor(D, grp), ref: t.recommended_by || NONE, tester: isTestGroup(D, grp), saved: !!t.install_id, s: t, start: sd(t.test_start) || first, first, last: ds[ds.length - 1] || sd(x.last_day), channel: x.channel || '', device: x.device || '', iphone: t.iphone || devName(x.device), persona: t.persona || '', gender: t.gender || '', age: t.age, step: x.onboarding_last_step || null, days };
   };
   const out = (D.analytics_install_profile || []).map(make);
   // Marcados como testers pero sin perfil (todavía no mandan nada, o sólo del simulador).
@@ -618,7 +689,8 @@ function people(D) {
   return (D._people = out);
 }
 const pname = (p) => p.alias || p.short;
-const inAud = (p, aud, cohort) => (R_PICK ? R_PICK.has(p.id) : aud === 'testers' ? p.tester : aud === 'others' ? !p.tester : true) && (!cohort || p.cohort === cohort);
+// ¿Entra p en la audiencia? `spec` es { g, r } de audSpec(). Las personas elegidas mandan.
+const inAud = (p, spec) => (R_PICK ? R_PICK.has(p.id) : (!spec.g || spec.g.has(p.group)) && (!spec.r || spec.r.has(p.ref)));
 const byKey = (by, p) => (by === 'gender' ? lab('gender', p.gender || null) : by === 'age' ? ageBand(p.age) : by === 'iphone' ? p.iphone : p.persona) || 'Sin dato';
 
 // Día n de la prueba de p, lo sumado de `k` entre sus días a y b (hasta `asOf`)
@@ -703,9 +775,10 @@ function hypCard(h, pop, asOf, ctx) {
 }
 
 // Lista de instalaciones para marcar testers. La búsqueda y la edición viven en app.js.
-function roster(o, all) {
-  const list = all.slice().sort((a, b) => (b.tester - a.tester) || String(b.last || '').localeCompare(String(a.last || '')));
-  return Object.assign(base(o), { type: 'roster', people: list.map((p) => ({ id: p.id, short: p.short, alias: p.alias, email: p.email, tester: p.tester, persona: p.persona, iphone: p.iphone, channel: lab('channel', p.channel || null), first: p.first, last: p.last, days: p.days.size, cohort: p.cohort, step: p.step })), rows: [] });
+// Ordenada por el último día con datos: no salta al cambiarle el grupo a alguien.
+function roster(o, all, D) {
+  const list = all.slice().sort((a, b) => String(b.last || '').localeCompare(String(a.last || '')) || (a.id < b.id ? -1 : 1));
+  return Object.assign(base(o), { type: 'roster', groups: groupsOf(D), refs: refsOf(D), people: list.map((p) => ({ id: p.id, short: p.short, alias: p.alias, email: p.email, tester: p.tester, group: p.group, glabel: gLabel(D, p.group), gc: gColor(D, p.group), ref: p.ref, rlabel: p.ref === NONE ? '' : rLabel(D, p.ref), persona: p.persona, iphone: p.iphone, channel: lab('channel', p.channel || null), first: p.first, last: p.last, days: p.days.size, step: p.step })), rows: [] });
 }
 
 // ── Bitácora (v25) ───────────────────────────────────────────────────────
@@ -749,7 +822,7 @@ function milestones(D) {
     out.push({ id: 'rel-' + o.version, day: o.day, kind: 'release', title: 'Versión ' + o.version, notes: chans + ' · ' + N(o.installs) + ' instalaciones la usaron', version: o.version, auto: true });
   });
   const groups = new Map();
-  people(D).filter((p) => p.tester && p.cohort).forEach((p) => { const g = groups.get(p.cohort) || groups.set(p.cohort, []).get(p.cohort); g.push(p); });
+  people(D).filter((p) => p.tester).forEach((p) => { const c = gLabel(D, p.group); const g = groups.get(c) || groups.set(c, []).get(c); g.push(p); });
   const notedC = new Set(out.filter((m) => m.kind === 'cohort_start' && m.cohort).map((m) => m.cohort));
   groups.forEach((ps, cohort) => {
     const start = ps.map((p) => p.start).filter(Boolean).sort()[0];
@@ -973,6 +1046,8 @@ function build(id, ctx) {
   const perDay = (rows, f) => { const m = group(rows, (x) => String(x.day).slice(0, 10), f); return (d) => m.get(d) || 0; };
   R_END = ctx.end || null;
   R_PICK = ctx.pick && ctx.pick.size ? ctx.pick : null;
+  ctx.spec = audSpec(ctx.aud, D);
+  const audL = R_PICK ? R_PICK.size + (R_PICK.size === 1 ? ' persona elegida' : ' personas elegidas') : audLabel(ctx.aud, D);
   if (id === 'bitacora') return bitacora(ctx);
   // Lectores se dibuja aparte (js/lectores.js), con sus propias tablas.
   if (id === 'lectores' || id === 'pantallas') return { kpis: [], cards: [] };
@@ -982,7 +1057,7 @@ function build(id, ctx) {
   if (id === 'hipotesis') {
     // Se mide al cierre del rango. Sólo cuenta quien empezó dentro de los 90 días cargados.
     const asOf = ctx.end, lo = addD(T, -89);
-    const pop = people(D).filter((p) => inAud(p, ctx.aud, ctx.cohort) && p.start && p.start <= asOf && p.start >= lo);
+    const pop = people(D).filter((p) => inAud(p, ctx.spec) && p.start && p.start <= asOf && p.start >= lo);
     const hctx = Object.assign({}, ctx, { goalKey: (D.analytics_install_daily || []).some((x) => num(x.goals_created) > 0) ? 'goals_created' : 'goals_views' });
     const sc = HYP.map((h) => score(h, pop, asOf, hctx));
     const judged = sc.filter((s) => s.value != null);
@@ -1003,7 +1078,7 @@ function build(id, ctx) {
     return {
       kpis: [
         kpi('Hipótesis que se cumplen', judged.length ? passN + ' de ' + judged.length : '—', judged.length < HYP.length ? (HYP.length - judged.length) + ' sin resultado todavía' : 'todas medidas', judged.length && passN < judged.length ? 'var(--warn)' : null),
-        kpi('Personas medidas', N(pop.length), lab('aud', ctx.aud) + (ctx.cohort ? ' · ' + ctx.cohort : '') + ' · al ' + fd(asOf)),
+        kpi('Personas medidas', N(pop.length), audL + ' · al ' + fd(asOf)),
         kpi('En sus 14 días', N(inTest), 'todavía en la prueba'),
         kpi('Terminaron los 14 días', N(doneN), pop.length ? P(r1((doneN / pop.length) * 100)) + ' de las personas' : '—'),
         kpi('Encuestas respondidas', N(pop.filter(surveyed).length), 'de ' + N(pop.length)),
@@ -1019,34 +1094,42 @@ function build(id, ctx) {
   }
 
   if (id === 'testers') {
+    // La lista de abajo muestra a todos; lo demás sigue al filtro de audiencia.
     const all = people(D);
-    const pop = all.filter((p) => inAud(p, ctx.aud, ctx.cohort));
-    const Ts = all.filter((p) => p.tester), Os = all.filter((p) => !p.tester);
+    const pop = all.filter((p) => inAud(p, ctx.spec));
+    const Ts = pop.filter((p) => p.tester), Os = pop.filter((p) => !p.tester);
+    const testG = groupsOf(D).filter((g) => g.is_test);
+    const unclassified = all.filter((p) => p.group === NONE).length;
     const actIn = (p, a, b) => { let n = 0; p.days.forEach((x, d) => { if (d >= a && d <= b && num(x.events) > 0) n++; }); return n; };
     const act7 = (ps) => ps.filter((p) => actIn(p, addD(ctx.end, -6), ctx.end) > 0).length;
     const perAct = (ps) => { const m = new Map(); ps.forEach((p) => p.days.forEach((x, d) => { if (num(x.events) > 0) m.set(d, (m.get(d) || 0) + 1); })); return (d) => m.get(d) || 0; };
     const inRng = (p, k) => { let s = 0; p.days.forEach((x, d) => { if (d >= st && d <= ctx.end) s += num(x[k]); }); return s; };
     const noProfile = Ts.filter((p) => !p.persona || !ok(p.age) || !p.gender).length;
-    const act = pop.filter((p) => p.tester || actIn(p, st, ctx.end) > 0).map((p) => ({ p, ad: actIn(p, st, ctx.end), ses: inRng(p, 'sessions') })).sort((a, b) => b.p.tester - a.p.tester || b.ses - a.ses);
+    const act = pop.filter((p) => p.group !== NONE || actIn(p, st, ctx.end) > 0).map((p) => ({ p, ad: actIn(p, st, ctx.end), ses: inRng(p, 'sessions') })).sort((a, b) => b.p.tester - a.p.tester || b.ses - a.ses);
     const cnt = (f) => items(group(Ts, f, () => 1));
+    const gOrder = allGroupIds(D), rOrder = allRefIds(D);
+    const byGroup = gOrder.map((g) => ({ label: gLabel(D, g), value: pop.filter((p) => p.group === g).length, c: gColor(D, g) }));
+    const byRef = rOrder.map((r, i) => ({ label: rLabel(D, r), value: pop.filter((p) => p.ref === r && p.group !== NONE).length, c: r === NONE ? 'var(--c-sand)' : GPAL[i % GPAL.length] }));
     return {
       kpis: [
-        kpi('Testers marcados', N(Ts.length), 'de ' + N(all.length) + ' instalaciones'),
+        kpi('Sin clasificar', N(unclassified), unclassified ? 'de ' + N(all.length) + ' instalaciones · ponles grupo abajo' : 'todas las instalaciones tienen grupo', unclassified ? 'var(--warn)' : null),
+        kpi('Testers', N(Ts.length), testG.map((g) => g.label + ': ' + N(Ts.filter((p) => p.group === g.id).length)).join(' · ') || 'en la audiencia'),
         kpi('Testers activos', N(act7(Ts)), '7 días al ' + fd(ctx.end)),
-        kpi('No testers activos', N(act7(Os)), '7 días al ' + fd(ctx.end)),
         kpi('Testers sin perfil', N(noProfile), 'falta persona, edad o género', noProfile ? 'var(--warn)' : null),
         kpi('Encuestas respondidas', N(Ts.filter(surveyed).length), 'de ' + N(Ts.length) + ' testers'),
       ],
       cards: [
-        roster({ id: 'roster', wide: true, title: 'Instalaciones', sub: 'Marca quién es tester y toca Editar para su perfil y su encuesta. Cada tester ve el inicio de su ID en Configuración › Ayuda › «Enviar estadísticas ahora».' }, all),
-        bars(ctx, { id: 't-active', size: 'lg', area: true, title: 'Activos por día', sub: 'Personas con al menos un evento: testers contra el resto.', keys: days, tipFn: (d, v) => fd(d) + ' · ' + N(v[0]) + ' testers · ' + N(v[1]) + ' no testers', series: [{ label: 'Testers', c: COL.a, get: perAct(Ts) }, { label: 'No testers', c: COL.blue, get: perAct(Os) }] }),
+        roster({ id: 'roster', wide: true, title: 'Instalaciones', sub: 'Elige el grupo y quién la recomendó; se guarda al momento. Editar abre su perfil y su encuesta. Cada tester ve el inicio de su ID en Configuración › Ayuda › «Enviar estadísticas ahora».' }, all, D),
+        mix({ id: 't-group', size: 'sm', title: 'Por grupo', sub: audL, bigSub: 'personas', sort: false, show: 8, items: byGroup }),
+        mix({ id: 't-ref', size: 'sm', title: 'Recomendados por', sub: 'Personas con grupo, en la audiencia.', bigSub: 'personas', sort: false, show: 8, items: byRef }),
         mix({ id: 't-persona', size: 'sm', title: 'Testers por user persona', bigSub: 'testers', items: cnt((p) => p.persona || 'Sin persona') }),
-        table({ id: 't-activity', wide: true, show: 10, minW: '980px', title: 'Actividad por persona', sub: lab('aud', ctx.aud) + ' del ' + fd(st) + ' al ' + fd(ctx.end) + '. «Con acción»: sesiones en las que registró o revisó algo. «De valor»: clasificar, reglas, metas, asistente…',
-          cols: [{ label: 'Persona', align: 'left', w: 'minmax(110px,1.4fr)' }, { label: 'Tester', align: 'left', w: 'minmax(52px,.6fr)' }, { label: 'User persona', align: 'left', w: 'minmax(96px,1.1fr)' }, { label: 'iPhone', align: 'left', w: 'minmax(100px,1.1fr)' }, { label: 'Días activos', bar: true }, { label: 'Sesiones' }, { label: 'Con acción', heat: true }, { label: 'De valor' }, { label: 'Gastos del correo' }, { label: 'Minutos' }, { label: 'Errores' }, { label: 'Último día', w: 'minmax(70px,.8fr)' }],
-          rows: act.map(({ p, ad, ses }) => [{ v: pname(p), fw: 500 }, p.tester ? 'Sí' : 'No', p.persona || '—', p.iphone || '—', nc(ad), N(ses), nc(inRng(p, 'action_sessions')), N(inRng(p, 'value_actions')), N(inRng(p, 'email_movements')), N(r1(inRng(p, 'minutes'))), { v: N(inRng(p, 'errors')), color: inRng(p, 'errors') ? 'var(--warn)' : 'var(--text)' }, fd(p.last)]) }),
-        mix({ id: 't-age', size: 'sm', title: 'Testers por edad', bigSub: 'testers', items: cnt((p) => ageBand(p.age) || 'Sin edad') }),
-        mix({ id: 't-gender', size: 'sm', title: 'Testers por género', bigSub: 'testers', items: cnt((p) => lab('gender', p.gender || null).replace('—', 'Sin dato')) }),
+        bars(ctx, { id: 't-active', size: 'lg', area: true, title: 'Activos por día', sub: 'Personas de la audiencia con al menos un evento: testers contra el resto.', keys: days, tipFn: (d, v) => fd(d) + ' · ' + N(v[0]) + ' testers · ' + N(v[1]) + ' resto', series: [{ label: 'Testers', c: COL.a, get: perAct(Ts) }, { label: 'Resto', c: COL.blue, get: perAct(Os) }] }),
         mix({ id: 't-iphone', size: 'sm', title: 'Testers por iPhone', bigSub: 'testers', items: cnt((p) => p.iphone || 'Sin dato') }),
+        table({ id: 't-activity', wide: true, show: 10, minW: '1080px', title: 'Actividad por persona', sub: audL + ' del ' + fd(st) + ' al ' + fd(ctx.end) + '. «Con acción»: sesiones en las que registró o revisó algo. «De valor»: clasificar, reglas, metas, asistente…',
+          cols: [{ label: 'Persona', align: 'left', w: 'minmax(110px,1.4fr)' }, { label: 'Grupo', align: 'left', w: 'minmax(80px,.8fr)' }, { label: 'Recomendó', align: 'left', w: 'minmax(70px,.7fr)' }, { label: 'User persona', align: 'left', w: 'minmax(96px,1.1fr)' }, { label: 'iPhone', align: 'left', w: 'minmax(100px,1.1fr)' }, { label: 'Días activos', bar: true }, { label: 'Sesiones' }, { label: 'Con acción', heat: true }, { label: 'De valor' }, { label: 'Gastos del correo' }, { label: 'Minutos' }, { label: 'Errores' }, { label: 'Último día', w: 'minmax(70px,.8fr)' }],
+          rows: act.map(({ p, ad, ses }) => [{ v: pname(p), fw: 500 }, { v: gLabel(D, p.group), color: p.group === NONE ? 'var(--text3)' : 'var(--text)' }, p.ref === NONE ? '—' : rLabel(D, p.ref), p.persona || '—', p.iphone || '—', nc(ad), N(ses), nc(inRng(p, 'action_sessions')), N(inRng(p, 'value_actions')), N(inRng(p, 'email_movements')), N(r1(inRng(p, 'minutes'))), { v: N(inRng(p, 'errors')), color: inRng(p, 'errors') ? 'var(--warn)' : 'var(--text)' }, fd(p.last)]) }),
+        mix({ id: 't-age', size: 'md', title: 'Testers por edad', bigSub: 'testers', items: cnt((p) => ageBand(p.age) || 'Sin edad') }),
+        mix({ id: 't-gender', size: 'md', title: 'Testers por género', bigSub: 'testers', items: cnt((p) => lab('gender', p.gender || null).replace('—', 'Sin dato')) }),
       ],
     };
   }
@@ -1237,7 +1320,7 @@ function build(id, ctx) {
     // Compras con tarjeta por persona y cadena (v23). Lo que importa: dónde la
     // gente le corrige la categoría al motor y qué comercios llegan sin ella.
     const PM = new Map(people(D).map((p) => [p.id, p]));
-    const inA = (x) => { const p = PM.get(x.install_id); return p ? inAud(p, ctx.aud, ctx.cohort) : !R_PICK && ctx.aud !== 'testers' && !ctx.cohort; };
+    const inA = (x) => inAud(PM.get(x.install_id) || { id: x.install_id, group: NONE, ref: NONE }, ctx.spec);
     const rows = inR(D.analytics_merchant_person_daily, st).filter(inA);
     const who = (iid) => { const p = PM.get(iid); return p ? p.alias || p.email || p.short : String(iid).slice(0, 8); };
     const mail = (iid) => { const p = PM.get(iid); return (p && p.email) || '—'; };
@@ -1294,11 +1377,11 @@ function build(id, ctx) {
       .sort((a, b) => b.c.manP.size - a.c.manP.size || b.c.manual - a.c.manual);
     const personTable = (c, show, wide) => {
       const list = [...c.byP.entries()].sort((a, b) => b[1].corr - a[1].corr || b[1].arrived - a[1].arrived);
-      const cols = [{ label: 'Persona', align: 'left', w: 'minmax(110px,1.4fr)' }].concat(wide ? [{ label: 'Correo', align: 'left', w: 'minmax(170px,1.8fr)' }, { label: 'Tester', align: 'left', w: 'minmax(54px,.6fr)' }] : [])
+      const cols = [{ label: 'Persona', align: 'left', w: 'minmax(110px,1.4fr)' }].concat(wide ? [{ label: 'Correo', align: 'left', w: 'minmax(170px,1.8fr)' }, { label: 'Grupo', align: 'left', w: 'minmax(80px,.8fr)' }] : [])
         .concat([{ label: 'Llegaron', bar: true }, { label: 'Solas' }, { label: 'Corrigió' }, { label: 'Cómo la movió', align: 'left', w: 'minmax(160px,1.8fr)' }]).concat(wide ? [{ label: 'Último día', align: 'left', w: 'minmax(80px,.9fr)' }] : []);
       return { cols, rows: list.map(([iid, p]) => { const mv = [...p.moves.entries()].sort((a, b) => b[1] - a[1]).map(([k, v]) => k + (v > 1 ? ' ×' + v : '')).join(' · ') || '—';
         const pr = PM.get(iid);
-        return [{ v: who(iid), fw: 500 }].concat(wide ? [{ v: mail(iid), color: 'var(--text2)' }, pr && pr.tester ? 'Sí' : 'No'] : []).concat([nc(p.arrived), N(p.auto), p.corr ? { v: N(p.corr), color: 'var(--warn)', fw: 600 } : '0', { v: mv }]).concat(wide ? [fd(p.last)] : []); }), show };
+        return [{ v: who(iid), fw: 500 }].concat(wide ? [{ v: mail(iid), color: 'var(--text2)' }, gLabel(D, pr ? pr.group : NONE)] : []).concat([nc(p.arrived), N(p.auto), p.corr ? { v: N(p.corr), color: 'var(--warn)', fw: 600 } : '0', { v: mv }]).concat(wide ? [fd(p.last)] : []); }), show };
     };
     const chainCards = alerts.slice(0, 6).map((c, i) => {
       const lv = levelOf(c), t = personTable(c, 5, false), d = personTable(c, Infinity, true);
