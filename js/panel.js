@@ -61,13 +61,15 @@ const lab = (d, k) => (k == null ? '—' : (LBL[d] && LBL[d][k]) || k);
 // recomendó. «none» es «sin clasificar» / «sin dato». Las listas llegan de
 // Supabase (analytics_groups, analytics_referrers); éstas son las de partida.
 const NONE = 'none';
-const GROUPS0 = [{ id: 'tester1', label: 'Testers 1', ord: 1, is_test: true, default_off: false }, { id: 'tester2', label: 'Testers 2', ord: 2, is_test: true, default_off: false }, { id: 'otros', label: 'Otros', ord: 3, is_test: false, default_off: false }, { id: 'admin', label: 'Admin', ord: 4, is_test: false, default_off: true }];
+const GROUPS0 = [['tester1', 'Testers 1', true, false], ['tester2', 'Testers 2', true, false], ['tester3', 'Testers 3', true, false], ['otros', 'Otros', false, false], ['prueba', 'Prueba', false, true], ['admin', 'Admin', false, true]].map(([id, label, is_test, default_off], i) => ({ id, label, ord: i + 1, is_test, default_off, starts_on: null }));
 const REFS0 = [{ id: 'alejo', label: 'Alejo', ord: 1 }, { id: 'motto', label: 'Motto', ord: 2 }, { id: 'hugo', label: 'Hugo', ord: 3 }, { id: 'val', label: 'Val', ord: 4 }, { id: 'otro', label: 'Otro', ord: 9 }];
 const byOrd = (a, b) => (+a.ord || 0) - (+b.ord || 0) || (a.id < b.id ? -1 : 1);
 const groupsOf = (D) => (D && D.analytics_groups && D.analytics_groups.length ? D.analytics_groups : GROUPS0).slice().sort(byOrd);
 const refsOf = (D) => (D && D.analytics_referrers && D.analytics_referrers.length ? D.analytics_referrers : REFS0).slice().sort(byOrd);
 const GPAL = ['var(--c-orange)', 'var(--c-yellow)', 'var(--c-blue)', 'var(--c-ink)', 'var(--c-green)'];
-const gColor = (D, id) => { if (!id || id === NONE) return 'var(--c-sand)'; const i = groupsOf(D).findIndex((g) => g.id === id); return GPAL[Math.max(0, i) % GPAL.length]; };
+// Los grupos conocidos tienen color fijo; uno nuevo toma el que le toque por orden.
+const GCOL = { tester1: 'var(--c-orange)', tester2: 'var(--c-yellow)', tester3: 'var(--c-green)', otros: 'var(--c-blue)', admin: 'var(--c-ink)', prueba: '#9a7fd1' };
+const gColor = (D, id) => { if (!id || id === NONE) return 'var(--c-sand)'; if (GCOL[id]) return GCOL[id]; const i = groupsOf(D).findIndex((g) => g.id === id); return GPAL[Math.max(0, i) % GPAL.length]; };
 const gLabel = (D, id) => (!id || id === NONE ? 'Sin clasificar' : (groupsOf(D).find((g) => g.id === id) || { label: id }).label);
 const rLabel = (D, id) => (!id || id === NONE ? 'Sin dato' : (refsOf(D).find((r) => r.id === id) || { label: id }).label);
 const isTestGroup = (D, id) => !!(groupsOf(D).find((g) => g.id === id) || {}).is_test;
@@ -76,7 +78,7 @@ const allGroupIds = (D) => groupsOf(D).map((g) => g.id).concat(NONE);
 const allRefIds = (D) => refsOf(D).map((r) => r.id).concat(NONE);
 
 // Audiencia: 'all', 'default' (todos menos los grupos «fuera por defecto»,
-// Admin) o 'seg:g=tester1,tester2;r=alejo'. Es la misma forma que entiende
+// Prueba y Admin) o 'seg:g=tester1,tester2;r=alejo'. Es la misma forma que entiende
 // Supabase (analytics_aud_norm): listas ordenadas y sin `g=` / `r=` cuando
 // van todos. `audSpec` la abre en { g, r }: Set de ids o null (= todos).
 function audSpec(key, D) {
@@ -357,7 +359,8 @@ function makeDemo() {
     [-3, null, 'incident', 'Gmail dejó de leer BBVA por 6 horas', 'BBVA cambió el formato del correo; arreglado en el lector.'],
     [3, 7, 'interview', 'Entrevistas finales de Testers 1', 'H4 (pago) y H7 (recomendación).'],
     [6, null, 'cohort_start', 'Empieza Testers 2', '20 testers nuevos, más Despistados.']].forEach(([d, e, kind, title, notes], i) => push('analytics_milestones', { id: 'demo-' + i, day: addD(today, d), end_day: e == null ? null : addD(today, e), kind, title, notes, cohort: kind === 'cohort_start' ? 'Testers 2' : null, version: null, link: null, created_by: 'equipo@altanto.pe' }));
-  D.analytics_groups = GROUPS0.slice();
+  // Cada grupo empieza con su primer tester; Testers 3 todavía no tiene fecha.
+  D.analytics_groups = GROUPS0.map((g) => ({ ...g, starts_on: (D.analytics_testers || []).filter((t) => g.is_test && t.grupo === g.id).map((t) => t.test_start).sort()[0] || null }));
   D.analytics_referrers = REFS0.slice();
   // Estado de los datos y espacio (v27), con la forma de analytics_system().
   const MBb = 1024 * 1024;
@@ -523,7 +526,13 @@ async function upsertTesters(rows, token) {
   if (!res.ok) throw new Error('analytics_testers respondió ' + res.status + (res.status === 404 ? ': corre sql/altanto_analytics_v22_testers.sql' : ''));
   return res.json();
 }
-
+// Cambia un grupo (su fecha de inicio, v32).
+async function patchGroup(id, patch, token) {
+  const res = await fetch(SB_URL + '/rest/v1/analytics_groups?id=eq.' + encodeURIComponent(id), { method: 'PATCH', headers: { apikey: SB_KEY, Authorization: 'Bearer ' + token, 'Content-Type': 'application/json', Prefer: 'return=representation' }, body: JSON.stringify(patch) });
+  if (res.status === 401) { const e = new Error('Sesión vencida'); e.code = 401; throw e; }
+  if (!res.ok) throw new Error('analytics_groups respondió ' + res.status);
+  if (!(await res.json()).length) throw new Error('tu cuenta no puede cambiar los grupos');
+}
 
 // ── Tarjetas ─────────────────────────────────────────────────────────────
 // Cada tarjeta tiene un tipo (bars, area, rank, table, mix, gauge, tiles, rings)
@@ -778,7 +787,7 @@ function hypCard(h, pop, asOf, ctx) {
 // Ordenada por el último día con datos: no salta al cambiarle el grupo a alguien.
 function roster(o, all, D) {
   const list = all.slice().sort((a, b) => String(b.last || '').localeCompare(String(a.last || '')) || (a.id < b.id ? -1 : 1));
-  return Object.assign(base(o), { type: 'roster', groups: groupsOf(D), refs: refsOf(D), people: list.map((p) => ({ id: p.id, short: p.short, alias: p.alias, email: p.email, tester: p.tester, group: p.group, glabel: gLabel(D, p.group), gc: gColor(D, p.group), ref: p.ref, rlabel: p.ref === NONE ? '' : rLabel(D, p.ref), persona: p.persona, iphone: p.iphone, channel: lab('channel', p.channel || null), first: p.first, last: p.last, days: p.days.size, step: p.step })), rows: [] });
+  return Object.assign(base(o), { type: 'roster', groups: groupsOf(D), refs: refsOf(D), people: list.map((p) => ({ id: p.id, short: p.short, alias: p.alias, email: p.email, tester: p.tester, group: p.group, glabel: gLabel(D, p.group), gc: gColor(D, p.group), ref: p.ref, rlabel: p.ref === NONE ? '' : rLabel(D, p.ref), persona: p.persona, iphone: p.iphone, channel: lab('channel', p.channel || null), chan: p.channel, device: p.device, dayset: [...p.days.keys()], noProfile: p.tester && (!p.persona || !ok(p.age) || !p.gender), first: p.first, last: p.last, days: p.days.size, step: p.step })), rows: [] });
 }
 
 // ── Bitácora (v25) ───────────────────────────────────────────────────────
@@ -825,7 +834,8 @@ function milestones(D) {
   people(D).filter((p) => p.tester).forEach((p) => { const c = gLabel(D, p.group); const g = groups.get(c) || groups.set(c, []).get(c); g.push(p); });
   const notedC = new Set(out.filter((m) => m.kind === 'cohort_start' && m.cohort).map((m) => m.cohort));
   groups.forEach((ps, cohort) => {
-    const start = ps.map((p) => p.start).filter(Boolean).sort()[0];
+    // La fecha que anotó el equipo (v32) o, sin ella, el primer tester del grupo.
+    const start = (groupsOf(D).find((g) => g.label === cohort) || {}).starts_on || ps.map((p) => p.start).filter(Boolean).sort()[0];
     if (!start) return;
     if (!notedC.has(cohort)) out.push({ id: 'cs-' + cohort, day: start, kind: 'cohort_start', title: 'Empieza ' + cohort, notes: N(ps.length) + ' testers', cohort, auto: true });
     out.push({ id: 'c14-' + cohort, day: addD(start, 13), kind: 'cohort_d14', title: cohort + ' llega a su día 14', notes: 'Momento de la encuesta final y las entrevistas.', cohort, auto: true });

@@ -23,6 +23,8 @@ de un administrador. Sin sesión muestra datos de ejemplo con la misma forma.
 | `sql/altanto_analytics_v28_monitoreo.sql` | Sección Sistema: pasadas de la caché, tiempos de carga del panel y llegada de eventos. |
 | `sql/altanto_analytics_v29_alertas.sql` | Alertas por correo (Resend) cuando algo de Sistema falla. |
 | `sql/altanto_analytics_v30_grupos.sql` | Grupos (Testers 1, Testers 2, Otros, Admin) y «recomendado por» de cada persona; filtro por grupos en todo el panel (por defecto sin Admin) y caché por audiencia. |
+| `sql/altanto_analytics_v32_grupos_inicio.sql` | Grupos Testers 3 y Prueba, y fecha de inicio de cada grupo (`analytics_groups.starts_on`). |
+| `js/filtros.js`, `filtros.css` | Filtros: desplegables de grupos y recomendador, selector de fechas y filtros de la lista de Testers. |
 | `sql/altanto_analytics_v23_comercios.sql` | Cadenas de comercios, comercios por persona (Monitoreo de comercios) y el correo de entrada en el perfil. |
 | `js/pantallas.js`, `pantallas.css` | Sección Pantallas: Resumen, Movimientos, Metas, Amigos y el «+» dibujados como en la app, con mapa de calor, ranking, embudos y lo principal. |
 | `sql/altanto_analytics_v31_pantallas.sql` | `analytics_screens(p_from, p_to)`: lo que dibuja la sección Pantallas, en vivo, con el rango y la audiencia del panel. |
@@ -67,6 +69,8 @@ separado de la base de la app.
     las alertas por correo y actívalas como dice «Alertas por correo (v29)».
 11. Corre [`sql/altanto_analytics_v31_pantallas.sql`](sql/altanto_analytics_v31_pantallas.sql) (después de v26) para
     la sección Pantallas. Sin ella, la sección muestra la foto del 30 de noviembre.
+12. Corre [`sql/altanto_analytics_v32_grupos_inicio.sql`](sql/altanto_analytics_v32_grupos_inicio.sql) (después de v30)
+    para los grupos Testers 3 y Prueba y el inicio de cada grupo.
 
 La llave del panel es la **publicable**: sólo puede llamar `ingest_analytics`; leer exige una sesión
 que esté en `analytics_admins`. Nunca pongas aquí la `service_role`.
@@ -77,11 +81,17 @@ que esté en `analytics_admins`. Nunca pongas aquí la `service_role`.
   (edad, género, iPhone, user persona) y lo que respondió en la encuesta o la entrevista. Queda en la
   tabla `analytics_testers`. Cada tester encuentra el inicio de su ID en la app, en Configuración ›
   Ayuda › «Enviar estadísticas ahora». Usa un alias, no el nombre completo.
-- **Audiencia** (Todos · Testers · No testers): el panel manda el encabezado `x-audience` y
-  `analytics_ev`, de la que salen todas las vistas, se queda sólo con esa audiencia. Así cada sección
-  se puede ver por separado.
-- **Rango**: Hoy, 7, 30 o 90 días, o desde y hasta exactos dentro de los 90 días cargados. Las flechas
-  mueven el rango entero hacia atrás o adelante.
+- **Audiencia**: «Grupos» y «Recomendó» son desplegables de varias opciones que filtran todo el panel al
+  tocar Aplicar. Por defecto, todos menos Prueba y Admin. El panel manda el encabezado `x-audience` y
+  `analytics_ev`, de la que salen todas las vistas, se queda sólo con esa audiencia. Cada combinación nueva
+  se calcula y se mantiene en la caché 2 días: por eso se aplica una vez y no en cada clic.
+- **Rango**: al entrar, siempre los últimos 7 días. Relativo (hoy, ayer, esta semana, últimos N…), absoluto
+  (desde y hasta, o hasta ahora) y «Traer lo último cada 5 min», apagado por defecto. Todo dentro de los 90
+  días cargados y por día: la caché no guarda horas. Cambiarlo no consulta Supabase, salvo en Pantallas.
+- **Lista de Testers**: filtros propios por grupo, recomendador, fechas (empezó, último uso, activo) y
+  «Más filtros» (emulador, un solo día, sin uso, App Store, perfil incompleto), que corren en el navegador.
+  Con las casillas se asigna grupo o recomendador a varias en una llamada. El inicio de cada grupo se
+  edita ahí mismo.
 - **Personas**: «Elegir personas» filtra todas las secciones por una o varias instalaciones, buscadas por
   ID, correo, alias o user persona (se puede pegar una lista). Manda sobre Testers / No testers.
 - **Menú**: en computadora, un menú lateral con las secciones agrupadas (se achica a sólo íconos con

@@ -51,9 +51,11 @@ const kIcon = (l) =>
   : /dau|wau|mau|activos|persona|sesion|visita|tester/i.test(l) ? 'users'
   : 'chart';
 
+let APP = null;
 class App {
   constructor(root) {
     this.root = root;
+    APP = this;
     let ui = {};
     try { ui = JSON.parse(localStorage.getItem(LS_UI) || '{}'); } catch (e) {}
     const q = new URLSearchParams(location.search);
@@ -61,7 +63,7 @@ class App {
     this.captureHash();
     const qs = q.get('s'); // ?s=sistema abre esa sección (lo usan los correos de alerta)
     if (SECTIONS.some((s) => s.id === qs)) ui.section = qs;
-    this.state = { section: SECTIONS.some((s) => s.id === ui.section) || ui.section === 'mas' ? ui.section : 'resumen', range: ui.range || 30, from: ui.from || null, to: ui.to || null, aud: ui.audV === 30 && typeof ui.aud === 'string' ? ui.aud : 'default', pick: Array.isArray(ui.pick) ? ui.pick.filter((x) => typeof x === 'string').slice(0, 200) : [], by: ui.by || 'persona', calMonth: null, calDay: null, calKinds: Array.isArray(ui.calKinds) ? ui.calKinds : [], calAuto: ui.calAuto !== false, sideMini: typeof ui.sideMini === 'boolean' ? ui.sideMini : null, wide: window.innerWidth >= 900, mode: !this.forceDemo && this.session() ? 'loading' : 'demo', data: null, email: null, notice: this.hashNotice || null, updatedAt: null, demoChosen: !!ui.demo };
+    this.state = { section: SECTIONS.some((s) => s.id === ui.section) || ui.section === 'mas' ? ui.section : 'resumen', range: RANGE0, from: null, to: null, auto: false, aud: ui.audV === 30 && typeof ui.aud === 'string' && !/g=(;|$)/.test(ui.aud) ? ui.aud : 'default', pick: Array.isArray(ui.pick) ? ui.pick.filter((x) => typeof x === 'string').slice(0, 200) : [], by: ui.by || 'persona', calMonth: null, calDay: null, calKinds: Array.isArray(ui.calKinds) ? ui.calKinds : [], calAuto: ui.calAuto !== false, sideMini: typeof ui.sideMini === 'boolean' ? ui.sideMini : null, wide: window.innerWidth >= 900, mode: !this.forceDemo && this.session() ? 'loading' : 'demo', data: null, email: null, notice: this.hashNotice || null, updatedAt: null, demoChosen: !!ui.demo };
     this.cards = new Map();
     this.sheet = false;
     this.detail = null;
@@ -73,9 +75,10 @@ class App {
     this.animKey = null;
     window.addEventListener('resize', () => { const w = window.innerWidth >= 900; if (w !== this.state.wide || (w && this.sideMini() !== this._mini)) this.setState({ wide: w }); });
     window.addEventListener('scroll', () => this.onScroll(), { passive: true });
-    document.addEventListener('keydown', (e) => { if (e.key !== 'Escape') return; if (this.secMenu) this.toggleSecMenu(false); else if (this.guide) this.openGuide(null); else if (this.msEdit) this.editMs(null); else if (this.picking) this.openPicker(false); else if (this.editing) this.editTester(null); else if (this.detail) this.openDetail(null); });
+    setInterval(() => this.autoTick(), 5 * 60e3);
+    document.addEventListener('keydown', (e) => { if (e.key !== 'Escape') return; if (MENU) this.openPop(null); else if (this.secMenu) this.toggleSecMenu(false); else if (this.guide) this.openGuide(null); else if (this.msEdit) this.editMs(null); else if (this.picking) this.openPicker(false); else if (this.editing) this.editTester(null); else if (this.detail) this.openDetail(null); });
     root.addEventListener('change', (e) => this.onChange(e));
-    root.addEventListener('input', (e) => { if (e.target.matches('[data-q]')) { rosterQ = e.target.value; this.paintRoster(); } else if (e.target.matches('[data-pq]')) { this.picking.q = e.target.value; this.paintPicker(); } else if (e.target.matches('[data-gq]')) { this.guide.q = e.target.value; this.paintGuide(); } else if (e.target.matches('[data-sq]')) { this.secQ = e.target.value; const l = this.root.querySelector('[data-smlist]'); if (l) l.innerHTML = secMenuList(this.state.section, this.secQ); } });
+    root.addEventListener('input', (e) => { if (e.target.matches('[data-q]')) { RO.q = e.target.value; this.paintRoster(); } else if (e.target.matches('[data-pq]')) { this.picking.q = e.target.value; this.paintPicker(); } else if (e.target.matches('[data-gq]')) { this.guide.q = e.target.value; this.paintGuide(); } else if (e.target.matches('[data-sq]')) { this.secQ = e.target.value; const l = this.root.querySelector('[data-smlist]'); if (l) l.innerHTML = secMenuList(this.state.section, this.secQ); } });
     // Ctrl K (o ⌘ K) abre el buscador de secciones; Enter va a la primera que coincide.
     document.addEventListener('keydown', (e) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && this.state.wide) { e.preventDefault(); this.toggleSecMenu(!this.secMenu); }
@@ -97,13 +100,14 @@ class App {
   }
 
   setState(p) { Object.assign(this.state, p); this.render(); }
-  saveUI(p) { const S = this.state; try { localStorage.setItem(LS_UI, JSON.stringify({ section: S.section, range: S.range, from: S.from, to: S.to, aud: S.aud, pick: S.pick, by: S.by, calKinds: S.calKinds, calAuto: S.calAuto, sideMini: S.sideMini, audV: 30, demo: S.demoChosen, ...p })); } catch (e) {} }
+  saveUI(p) { const S = this.state; try { localStorage.setItem(LS_UI, JSON.stringify({ section: S.section, aud: S.aud, pick: S.pick, by: S.by, calKinds: S.calKinds, calAuto: S.calAuto, sideMini: S.sideMini, audV: 30, demo: S.demoChosen, ...p })); } catch (e) {} }
   // Los datos que se dibujan: los de Supabase o, sin sesión, los de ejemplo.
   data() { const S = this.state; return S.mode === 'live' && S.data ? S.data : this._demo || (this._demo = makeDemo()); }
-  // Primer y último día del rango. Con «Fechas», dentro de los 90 días cargados.
+  // Primer y último día del rango. Al entrar son siempre los últimos 7 días
+  // (RANGE0); las fechas elegidas quedan dentro de los 90 días cargados.
   span() {
-    const S = this.state, today = limaToday(), lo = addD(today, -89);
-    if (S.range !== 'custom') return { from: addD(today, -(+S.range - 1)), to: today };
+    const S = this.state;
+    if (S.range !== 'custom') return rangeSpan(S.range, limaToday());
     return this.clampSpan(S.from, S.to);
   }
   clampSpan(f, t) {
@@ -185,6 +189,8 @@ class App {
         if (dash) {
           const user = await userP;
           if (!current()) return;
+          // «Traer lo último» no recalcula nada: pg_cron ya lo hace cada 5 minutos.
+          if (opts && opts.light) { await this.showDash(dash, aud, tk, user, false, current); return; }
           await this.showDash(dash, aud, tk, user, true, current);
           tm.data_ms = ms(); if (tm.first_ms == null) tm.first_ms = tm.data_ms; tm.kb = dash._kb;
           const r = await refreshCache(tk, aud).catch(() => null);
@@ -352,12 +358,16 @@ class App {
 
   // ── Eventos ────────────────────────────────────────────────────────────
   onClick(e) {
+    // Un toque fuera del desplegable abierto lo cierra.
+    const pw = e.target.closest('[data-popw]');
+    if (MENU && (!pw || pw.dataset.popw !== MENU.id) && !(pw && e.target.closest('[data-act="pop"]'))) this.openPop(null);
     const bar = e.target.closest('[data-bar]');
     if (bar) { this.showTip(bar); return; }
     const el = e.target.closest('[data-act]');
     // Un toque fuera del menú de secciones lo cierra.
     if (!el) return;
     const a = el.dataset.act;
+    if (this.filterClick(a, el)) return;
     if (a === 'go') { this.secMenu = false; this.go(el.dataset.id); }
     else if (a === 'tab') {
       // Tocar la pestaña en la que ya estás sube al inicio (o vuelve a la lista de «Más»).
@@ -365,16 +375,8 @@ class App {
       if (id === this.tab()) { if (id === 'mas' && this.state.section !== 'mas') this.go('mas'); else window.scrollTo({ top: 0, behavior: 'smooth' }); }
       else this.go(id);
     }
-    else if (a === 'range') { this.setState({ range: +el.dataset.n }); this.saveUI(); }
     else if (a === 'shift') this.shift(+el.dataset.n);
     else if (a === 'aud') this.setAud(el.dataset.n);
-    else if (a === 'aud-g') {
-      // Prende o apaga un grupo. Con personas elegidas, se parte de lo que había.
-      const D = this.data(), sp = audSpec(this.state.aud, D), g = el.dataset.g;
-      const on = new Set(sp.g || allGroupIds(D));
-      if (on.has(g)) on.delete(g); else on.add(g);
-      this.setAud(audKey({ g: on, r: sp.r }, D));
-    }
     else if (a === 'pick') this.openPicker(true);
     else if (a === 'p-close') this.openPicker(false);
     else if (a === 'p-toggle') { const d = this.picking.sel; const id = el.dataset.id; if (d.has(id)) d.delete(id); else d.add(id); this.paintPicker(); }
@@ -415,15 +417,13 @@ class App {
   }
   onChange(e) {
     const k = e.target.dataset.ch;
-    if (k === 'from' || k === 'to') { if (!e.target.value) return; const sp = this.span(); sp[k] = e.target.value; const c = this.clampSpan(sp.from, sp.to); this.setState({ from: c.from, to: c.to, range: 'custom' }); this.saveUI(); }
-    else if (k === 'aud-r') { const D = this.data(), v = e.target.value; this.setAud(audKey({ g: audSpec(this.state.aud, D).g, r: v && v !== '*' ? new Set([v]) : null }, D)); }
-    else if (k === 'rf') { rosterF = e.target.value; this.paintRoster(); }
-    else if (k === 't-group' || k === 't-ref') {
+    if (this.filterChange(k, e.target.value)) return;
+    if (k === 't-group' || k === 't-ref') {
       const v = e.target.value === NONE ? null : e.target.value;
       this.saveTesters([k === 't-group' ? { install_id: e.target.dataset.id, grupo: v } : { install_id: e.target.dataset.id, recommended_by: v }]);
     }
   }
-  go(id) { this.detail = null; window.scrollTo(0, 0); this.setState({ section: id }); this.saveUI({ section: id }); }
+  go(id) { this.detail = null; MENU = null; RO.sel.clear(); window.scrollTo(0, 0); this.setState({ section: id }); this.saveUI({ section: id }); }
 
   // Mueve el rango entero hacia atrás (-1) o adelante (+1), sin salir de los 90 días cargados.
   shift(n) {
@@ -433,10 +433,9 @@ class App {
     let f = addD(from, n * len), t = addD(to, n * len);
     if (t > today) { t = today; f = addD(today, -(len - 1)); }
     if (f < lo) { f = lo; t = addD(lo, len - 1); if (t > today) t = today; }
-    // Si vuelve a terminar hoy con un largo de los botones, queda como ese botón.
-    if (t === today && [1, 7, 30, 90].includes(len)) this.setState({ range: len });
+    // Si vuelve a terminar hoy, queda como «últimos N días».
+    if (t === today) this.setState({ range: len });
     else this.setState({ range: 'custom', from: f, to: t });
-    this.saveUI();
   }
 
   // ── Menú de secciones ──────────────────────────────────────────────────
@@ -546,10 +545,16 @@ class App {
   // ── Testers ────────────────────────────────────────────────────────────
   editTester(id) { this.editing = id; this.paintDetail(true); }
   // La lista de instalaciones se rehace sola al buscar, sin perder el foco del buscador.
-  paintRoster() {
+  paintRoster(keep) {
     const host = this.root.querySelector('[data-rlist]');
     const c = this.cards.get('roster');
-    if (host && c) host.innerHTML = rosterList(c);
+    if (!host || !c) return;
+    const l = host.querySelector('.rr-list'), y = keep && l ? l.scrollTop : 0;
+    const fk = host.contains(document.activeElement) ? document.activeElement.dataset.fk : null;
+    host.innerHTML = rosterList(c);
+    const n = host.querySelector('.rr-list');
+    if (n && y) n.scrollTop = y;
+    this.refocus(fk);
   }
   collectTester(form) {
     const f = new FormData(form);
@@ -754,17 +759,13 @@ class App {
     const seg = (act, opts, cur) => `<div class="${mobile ? 'm-seg' : 'seg'}"${mobile ? ` style="grid-template-columns:repeat(${opts.length},1fr)"` : ''}>${opts.map(([v, l]) => `<button class="${String(v) === String(cur) ? 'on' : ''}" data-act="${act}" data-n="${esc(v)}">${esc(l)}</button>`).join('')}</div>`;
     if (sec.noAud) return '';
     const D = this.data(), all = people(D);
-    const out = [this.audControls(all, D)];
+    const out = [];
     const one = S.pick.length === 1 ? all.find((p) => p.id === S.pick[0]) : null;
     const pl = !S.pick.length ? 'Elegir personas' : one ? one.alias || one.email || one.short : pickCount(S.pick.length);
-    const sp = audSpec(S.aud, D);
-    const r = S.pick.length || !sp.r ? '' : sp.r.size === 1 ? [...sp.r][0] : '*';
-    const refSel = `<select class="sel aud-ref${r ? ' on' : ''}" data-ch="aud-r" aria-label="Recomendado por"><option value="">Recomendó: cualquiera</option>${allRefIds(D).map((x) => `<option value="${esc(x)}"${x === r ? ' selected' : ''}>Recomendó: ${esc(rLabel(D, x))}</option>`).join('')}${r === '*' ? '<option value="*" selected>Recomendó: varios</option>' : ''}</select>`;
-    out.push(`<div class="ctl-row">${refSel}<button class="pick-btn${S.pick.length ? ' on' : ''}" data-act="pick" aria-haspopup="dialog">${svg('users', 16)}<span>${esc(pl)}</span></button></div>`);
+    out.push(`<div class="ctl-row">${this.popHtml('aud-g')}${this.popHtml('aud-r')}<button class="pick-btn${S.pick.length ? ' on' : ''}" data-act="pick" aria-haspopup="dialog">${svg('users', 16)}<span>${esc(pl)}</span></button></div>`);
     if (!sec.fixed) {
-      out.push(seg('range', mobile ? [[1, 'Hoy'], [7, '7 d'], [30, '30 d'], [90, '90 d']] : [[1, 'Hoy'], [7, '7 días'], [30, '30 días'], [90, '90 días']], S.range));
       const { from, to } = this.span(), lo = addD(today, -89);
-      out.push(`<div class="dates"><button class="dstep" data-act="shift" data-n="-1" aria-label="Rango anterior"${from <= lo ? ' disabled' : ''}>${svg('left', 16)}</button><label><span>Desde</span><input type="date" data-ch="from" value="${esc(from)}" min="${lo}" max="${today}"></label><i>–</i><label><span>Hasta</span><input type="date" data-ch="to" value="${esc(to)}" min="${lo}" max="${today}"></label><button class="dstep" data-act="shift" data-n="1" aria-label="Rango siguiente"${to >= today ? ' disabled' : ''}>${svg('right', 16)}</button></div>`);
+      out.push(`<div class="rng"><button class="dstep" data-act="shift" data-n="-1" aria-label="Rango anterior"${from <= lo ? ' disabled' : ''}>${svg('left', 16)}</button>${this.popHtml('range')}<button class="dstep" data-act="shift" data-n="1" aria-label="Rango siguiente"${to >= today ? ' disabled' : ''}>${svg('right', 16)}</button></div>`);
     }
     if (sec.id === 'hipotesis') out.push(seg('by', Object.entries(LBL.by), S.by));
     // Las personas elegidas, como fichas que se quitan de a una.
@@ -773,24 +774,6 @@ class App {
       out.push(`<div class="pick-chips">${S.pick.slice(0, 8).map((id) => { const p = pm.get(id); return `<button class="pchip" data-act="p-drop" data-id="${esc(id)}" title="Quitar">${esc(p ? p.alias || p.email || p.short : String(id).slice(0, 8))}${svg('close', 12)}</button>`; }).join('')}${S.pick.length > 8 ? `<span class="pchip more">+${S.pick.length - 8}</span>` : ''}<button class="pchip clear" data-act="aud" data-n="${esc(S.aud)}">Quitar personas elegidas</button></div>`);
     }
     return out.join('');
-  }
-
-  // Un chip por grupo (se prenden y apagan; el número es cuántas personas
-  // tiene) y, debajo, los atajos y qué se está excluyendo por defecto.
-  audControls(all, D) {
-    const S = this.state, sp = audSpec(S.aud, D), pickOn = S.pick.length > 0;
-    const n = (g) => all.filter((p) => p.group === g).length;
-    const chips = allGroupIds(D).map((g) => {
-      const on = !pickOn && (!sp.g || sp.g.has(g));
-      return `<button class="kchip gchip${on ? ' on' : ''}" data-act="aud-g" data-g="${esc(g)}" style="--c:${gColor(D, g)}" aria-pressed="${on}" title="${on ? 'Quitar' : 'Incluir'} ${esc(gLabel(D, g))}"><i></i>${esc(gLabel(D, g))}<small>${n(g)}</small></button>`;
-    }).join('');
-    const off = groupsOf(D).filter((g) => g.default_off).map((g) => g.label);
-    const testers = audKey(audSpec('testers', D), D);
-    const cur = pickOn ? '' : S.aud;
-    const pre = [['default', 'Por defecto'], ['all', 'Todos'], [testers, 'Solo testers']].filter((x, i, xs) => xs.findIndex((y) => y[0] === x[0]) === i)
-      .map(([k, l]) => `<button class="aud-pre${k === cur ? ' on' : ''}" data-act="aud" data-n="${esc(k)}">${esc(l)}</button>`).join('');
-    const hint = !pickOn && S.aud === 'default' && off.length ? `<span class="aud-note">Sin ${esc(off.join(', '))}, por defecto.</span>` : '';
-    return `<div class="aud"><div class="aud-chips" role="group" aria-label="Grupos">${chips}</div><div class="aud-line">${hint}${pre}</div></div>`;
   }
 
   render() {
@@ -997,9 +980,6 @@ function pickList(hits, sel) {
 }
 // Las que se arman persona por persona (v22): cambian con la audiencia también con los datos de ejemplo.
 const PEOPLE_SECTIONS = ['hipotesis', 'testers', 'monitoreo'];
-let rosterQ = '';
-// Filtro de grupo de la lista de instalaciones ('' = todos, 'none' = sin clasificar).
-let rosterF = '';
 
 function renderKpi(k, i) {
   const def = guideDef(k.label);
@@ -1182,34 +1162,9 @@ function renderBody(c, mobile, full) {
       ${c.items.length ? `<div class="tl-list">${c.items.map((m) => msItem(m, true)).join('')}</div>` : '<div class="empty">Nada con estos filtros.</div>'}</div>`;
   }
   if (t === 'roster') {
-    const n = (g) => c.people.filter((p) => p.group === g).length;
-    const opt = (v, l) => `<option value="${esc(v)}"${v === rosterF ? ' selected' : ''}>${esc(l)}</option>`;
-    const filt = `<select class="sel" data-ch="rf" aria-label="Mostrar grupo">${opt('', 'Todos los grupos (' + c.people.length + ')')}${opt(NONE, 'Sin clasificar (' + n(NONE) + ')')}${c.groups.map((g) => opt(g.id, g.label + ' (' + n(g.id) + ')')).join('')}</select>`;
-    return `<div class="roster">
-      <div class="roster-tools"><input class="roster-q" type="search" data-q value="${esc(rosterQ)}" placeholder="Busca por ID, correo, alias o persona" aria-label="Buscar instalación">${filt}</div>
-      <div data-rlist>${rosterList(c)}</div>
-    </div>`;
+    return rosterCard(c, APP);
   }
   return '';
-}
-
-// Las filas de la lista de instalaciones que coinciden con la búsqueda.
-// Cada fila: quién es, sus días y dos listas que guardan al momento: el grupo
-// y quién la recomendó.
-function rosterList(c) {
-  const q = fold(rosterQ.trim());
-  const hit = c.people.filter((p) => (!rosterF || p.group === rosterF) && (!q || [p.id, p.alias, p.email, p.persona, p.glabel, p.rlabel, p.iphone].some((v) => fold(v).includes(q))));
-  const max = 200;
-  if (!c.people.length) return `<div class="empty">Todavía no hay instalaciones. Corre sql/altanto_analytics_v22_testers.sql y toca Actualizar.</div>`;
-  if (!hit.length) return `<div class="empty">${rosterQ ? 'Ninguna instalación coincide con «' + esc(rosterQ) + '»' : rosterF === NONE ? 'No queda nadie sin clasificar.' : 'Nadie en este grupo todavía.'}</div>`;
-  const gOpts = (cur) => `<option value="${NONE}"${cur === NONE ? ' selected' : ''}>Sin clasificar</option>` + c.groups.map((g) => `<option value="${esc(g.id)}"${g.id === cur ? ' selected' : ''}>${esc(g.label)}</option>`).join('');
-  const rOpts = (cur) => `<option value="${NONE}"${cur === NONE ? ' selected' : ''}>Recomendó: —</option>` + c.refs.map((r) => `<option value="${esc(r.id)}"${r.id === cur ? ' selected' : ''}>${esc(r.label)}</option>`).join('');
-  return `<div class="rr-list">${hit.slice(0, max).map((p) => `<div class="rr${p.group === NONE ? ' none' : ''}" style="--gc:${p.gc}">
-      <div class="rr-main"><div class="rr-title"><code>${esc(p.short)}</code>${p.alias ? `<b>${esc(p.alias)}</b>` : `<span class="rr-muted">Sin alias</span>`}</div><div class="rr-sub">${esc([p.email, p.persona, p.iphone, p.channel].filter(Boolean).join(' · ') || '—')}</div></div>
-      <div class="rr-days">${esc(fd(p.first))} → ${esc(fd(p.last))}<small>${esc(N(p.days))} días con datos</small></div>
-      <div class="rr-sel"><select class="sel rr-g" data-ch="t-group" data-id="${esc(p.id)}" aria-label="Grupo de ${esc(p.alias || p.short)}">${gOpts(p.group)}</select><select class="sel rr-r" data-ch="t-ref" data-id="${esc(p.id)}" aria-label="Quién recomendó a ${esc(p.alias || p.short)}">${rOpts(p.ref)}</select></div>
-      <button class="pill ghost small" data-act="t-edit" data-id="${esc(p.id)}">Editar</button>
-    </div>`).join('')}</div>${hit.length > max ? `<div class="rr-more">Mostrando ${max} de ${hit.length}. Busca por el inicio del ID para encontrar a alguien.</div>` : ''}`;
 }
 
 // Perfil y encuesta de una instalación, en la misma hoja del detalle.
@@ -1350,4 +1305,5 @@ function guideBody(st) {
   return html || `<div class="empty">Nada coincide con «${esc(st.q)}».</div>`;
 }
 
+Object.assign(App.prototype, FILTROS);
 new App(document.getElementById('app'));
