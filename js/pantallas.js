@@ -77,7 +77,7 @@
           { h: 'Categorías', p: '', steps: [['Toques en la tarjeta', ca.n], ['Abrió algo en 5 minutos', ca.did], ['Clasificó en 5 minutos', ca.classified]] },
         ],
         sesh2: 'Cómo terminan las sesiones con Resumen', sesunit: 'sesiones', sesnote: 'De {n} sesiones con Resumen.',
-        ses: [['Tocó algo en Resumen', o.touched, 'var(--hot)'], ['Se fue a otra pestaña sin tocar', o.left, 'var(--blue)'], ['Solo miró Resumen', o.only, '#8b857b']],
+        ses: [['Tocó algo en Resumen', o.touched, 'var(--hot)'], ['Se fue a otra pestaña sin tocar', o.left, 'var(--blue)'], ['Solo miró Resumen', o.only, 'var(--mid)']],
         recos: [['Hacer útil la hoja del periodo.', 'Mostrar ahí los movimientos del día, para que no haga falta «Ver en Movimientos».'], ['Subir «Por clasificar».', 'Es el atajo que más termina en una acción.'], ['Las estadísticas sirven como dato rápido.', 'No conviene sumarles más profundidad.'], ['Amigos, Recurrentes y la meta casi no se tocan desde Resumen.', 'Pueden achicarse sin que nadie lo extrañe.']],
         visits: v.visits,
       };
@@ -133,7 +133,7 @@
           { h: 'Desde la hoja del periodo en Resumen', p: '', steps: [['Llegadas', sa.n], ['Hizo algo en 5 minutos', sa.did], ['Abrió un movimiento', sa.opened], ['Clasificó', sa.classified]] },
         ],
         sesh2: 'Cómo terminan las sesiones con Movimientos', sesunit: 'sesiones', sesnote: 'De {n} sesiones con Movimientos.',
-        ses: [['Tocó algo en Movimientos', o.touched, 'var(--hot)'], ['Se fue a otra pestaña sin tocar', o.left, 'var(--blue)'], ['Solo miró Movimientos', o.only, '#8b857b']],
+        ses: [['Tocó algo en Movimientos', o.touched, 'var(--hot)'], ['Se fue a otra pestaña sin tocar', o.left, 'var(--blue)'], ['Solo miró Movimientos', o.only, 'var(--mid)']],
         extra: catsBlock(ct),
         recos: [['«Clasificar ›» en la fila es lo que funciona.', 'Que sea la acción principal de cada fila pendiente.'], ['Revisar la ráfaga.', 'Colas más cortas o «saltar todos los de este comercio».'], ['El detalle se abre para mirar.', 'Mostrar categoría y monto completos en la fila ahorraría viajes.'], ['Llegar desde Resumen no basta.', 'Llegar con la hoja de clasificar ya abierta acortaría el camino.']],
         visits: v.visits,
@@ -171,7 +171,7 @@
           { h: 'Armar el plan', p: '', steps: [['Hojas del plan abiertas', g.plan_sheets], ['«Ordenar mi mes»', g.order_taps], ['Plan creado', g.plan_start], ['Plan ajustado', g.plan_update]] },
         ],
         sesh2: 'Cuánto dura cada visita a Metas', sesunit: 'visitas', sesnote: 'De {n} visitas a Metas.',
-        ses: [['Menos de 2 s', b[0], '#8b857b'], ['2 a 10 s', b[1], 'var(--blue)'], ['10 a 60 s', b[2], 'var(--hot)'], ['Más de 1 min', b[3], '#7a3a1e']],
+        ses: [['Menos de 2 s', b[0], 'var(--mid)'], ['2 a 10 s', b[1], 'var(--blue)'], ['10 a 60 s', b[2], 'var(--hot)'], ['Más de 1 min', b[3], 'var(--deep)']],
         recos: [['Darle un número propio sin plan.', 'Cuánto se podría gastar hoy con el promedio del mes haría que la visita sirva.'], ['Un plan en un toque.', 'Con el gasto del mes pasado, ajustable después.'], ['Medir la vista con plan.', 'Hasta dónde bajan antes de sumarle tarjetas.']],
         visits: v.visits,
       };
@@ -210,7 +210,7 @@
           { h: 'Visitas a Cobros', p: '', steps: [['Visitas', cb.visits], ['2 s o más', cb.ge2], ['10 s o más', cb.ge10]] },
         ],
         sesh2: 'Cuánto dura cada visita a Amigos', sesunit: 'visitas', sesnote: 'De {n} visitas a Amigos y Cobros.',
-        ses: [['Menos de 2 s', b[0], '#8b857b'], ['2 a 10 s', b[1], 'var(--blue)'], ['10 a 60 s', b[2], 'var(--hot)'], ['Más de 1 min', b[3], '#7a3a1e']],
+        ses: [['Menos de 2 s', b[0], 'var(--mid)'], ['2 a 10 s', b[1], 'var(--blue)'], ['10 a 60 s', b[2], 'var(--hot)'], ['Más de 1 min', b[3], 'var(--deep)']],
         recos: [['Deudas primero.', 'Lo que se hace en Amigos es cobrar.'], ['El recordatorio por WhatsApp es la acción estrella.', 'Medir cuántas deudas se cierran después.'], ['La red no arranca sola.', 'La invitación debería aparecer donde nace un gasto compartido.']],
         visits: v.visits,
       };
@@ -252,7 +252,7 @@
           { h: 'Voz', p: '', steps: [['Dictados abiertos', a.dictations], ['Movimientos guardados', a.created_voice]] },
         ],
         sesh2: 'Qué pasa con cada hoja de añadir', sesunit: 'hojas', sesnote: 'De {n} hojas abiertas. «Descartó» se mide desde la build nueva.',
-        ses: [['Guardó', a.created_form, 'var(--hot)'], ['Descartó', a.discarded, 'var(--blue)'], ['Cerró sin guardar', closed, '#8b857b']],
+        ses: [['Guardó', a.created_form, 'var(--hot)'], ['Descartó', a.discarded, 'var(--blue)'], ['Cerró sin guardar', closed, 'var(--mid)']],
         recos: [['El «+» tiene que ser rápido, no completo.', 'El correo hace el trabajo.'], ['La voz convierte a más gente.', 'Enseñar una vez que mantener «+» abre la voz.'], ['Los atajos no se usan.', 'Sacarlos del primer plano o explicarlos con el primer gasto en efectivo.']],
         visits: a.plus,
       };
@@ -274,10 +274,10 @@
 <div class="kpi"><b>${pc(propias, K.clasificados)} %</b><span>de lo clasificado fue a una categoría propia (${N(K.propias_people)} personas)</span></div>
 <div class="kpi"><b>${of((cl.cat_tag || 0) + (cl.solo_tag || 0), closed)}</b><span>cierres de la hoja de clasificar llevaron etiqueta</span></div>
 <div class="kpi"><b>${N(P.categorias)} y ${N(P.etiquetas)}</b><span>personas abrieron Categorías y Etiquetas</span></div></div>
-<div class="cols"><div><h3 style="margin:26px 0 8px;font-size:18px">Cuántas personas de ${N(base)} hicieron cada cosa</h3>${bars(ppl, base)}</div>
-<div><h3 style="margin:26px 0 8px;font-size:18px">A qué categoría fue cada movimiento clasificado</h3>${bars(cats, cats.length ? cats[0][1] : 0, true)}<p class="src" style="margin-top:8px">Las categorías propias van en una sola fila: el evento no manda su nombre.</p></div></div>
-<div class="cols"><div><h3 style="margin:22px 0 8px;font-size:18px">Cómo se cierra la hoja de clasificar</h3>${bars([['Solo categoría', cl.solo_cat], ['Categoría y etiqueta', cl.cat_tag], ['Solo etiqueta', cl.solo_tag]], cl.solo_cat || 1)}</div>
-<div><h3 style="margin:22px 0 8px;font-size:18px">Sugerencias de categoría</h3>${bars([['Mostradas', sg.shown], ['Aceptadas', sg.accepted], ['Rechazadas', sg.dismissed]], sg.shown || 1, true)}</div></div>
+<div class="cols"><div><h3 style="margin:22px 0 8px;font-size:16px;font-weight:500">Cuántas personas de ${N(base)} hicieron cada cosa</h3>${bars(ppl, base)}</div>
+<div><h3 style="margin:22px 0 8px;font-size:16px;font-weight:500">A qué categoría fue cada movimiento clasificado</h3>${bars(cats, cats.length ? cats[0][1] : 0, true)}<p class="src" style="margin-top:8px">Las categorías propias van en una sola fila: el evento no manda su nombre.</p></div></div>
+<div class="cols"><div><h3 style="margin:18px 0 8px;font-size:16px;font-weight:500">Cómo se cierra la hoja de clasificar</h3>${bars([['Solo categoría', cl.solo_cat], ['Categoría y etiqueta', cl.cat_tag], ['Solo etiqueta', cl.solo_tag]], cl.solo_cat || 1)}</div>
+<div><h3 style="margin:18px 0 8px;font-size:16px;font-weight:500">Sugerencias de categoría</h3>${bars([['Mostradas', sg.shown], ['Aceptadas', sg.accepted], ['Rechazadas', sg.dismissed]], sg.shown || 1, true)}</div></div>
 </div></section>`;
   }
 
@@ -336,13 +336,15 @@
     onClick(e) {
       const t = e.target.closest('[data-tab],[data-m],.hs,.rk');
       if (!t) return;
-      if (t.dataset.tab) { this.tab = t.dataset.tab; try { localStorage.setItem(LS, JSON.stringify({ tab: this.tab })); } catch (x) {} this.render(); return; }
+      if (t.dataset.tab) { this.tab = t.dataset.tab; this.fresh = true; try { localStorage.setItem(LS, JSON.stringify({ tab: this.tab })); } catch (x) {} this.render(); return; }
       if (t.dataset.m) { this.mode[this.tab] = t.dataset.m; this.render(); return; }
       if (t.dataset.k) this.pick(t.dataset.k);
     }
     pick(k) { this.sel[this.tab] = k; this.render(); }
 
-    render() {
+    // Conserva el foco dentro del shadow DOM al redibujar.
+    render() { UI.keepFocus(this.root, () => this.draw()); }
+    draw() {
       const D = this.d || DEMO, tab = this.tab, cfg = SCREENS[tab](D);
       const fresh = D.new_sessions > 0;
       const mode = this.mode[tab] || 'p';
@@ -392,7 +394,7 @@
       const src = this.status === 'live' ? `En vivo desde analytics_screens · ${esc(D.from)} a ${esc(D.to)} · ${N(D.new_sessions)} de ${N(D.all_sessions)} sesiones ya traen los eventos nuevos.` :
         this.status === 'loading' ? 'Leyendo Supabase…' : 'Foto del 30 de noviembre de 2026: TestFlight sin el equipo, 3.8.3 y 3.8.4 hasta la build 12. Entra con una cuenta de analytics_admins para ver el rango y la audiencia elegidos.';
       this.root.innerHTML = `<link rel="stylesheet" href="pantallas.css">
-<div class="${this.status === 'loading' ? 'px-load' : ''}">
+<div class="${this.status === 'loading' ? 'px-load' : this.fresh !== false ? 'in' : ''}">
 <div class="px-tabs" role="tablist">${TABS.map(([k, l]) => `<button type="button" data-tab="${k}" aria-pressed="${k === tab}">${esc(l)}</button>`).join('')}</div>
 ${this.notice ? `<div class="px-note">${esc(this.notice)}</div>` : ''}
 <p class="px-meta">${src}</p>
@@ -412,9 +414,11 @@ ${this.notice ? `<div class="px-note">${esc(this.notice)}</div>` : ''}
 <section class="band"><div class="wrap"><h2>Qué pasa después del toque</h2><div class="flows">${flows}</div></div></section>
 ${cfg.extra || ''}
 <section class="band"><div class="wrap"><h2>${esc(cfg.sesh2)}</h2><div class="stack3">${sesBar}</div><div class="leg">${sesLeg}</div>
-<div class="cols"><div><h2 style="font-size:22px;margin-top:26px">Qué reforzar</h2><ol>${cfg.recos.map((r) => `<li><b>${esc(r[0])}</b> ${esc(r[1])}</li>`).join('')}</ol><p class="src">Lectura del 30 de noviembre de 2026.</p></div></div>
+<div class="cols"><div><h2 style="margin-top:26px">Qué reforzar</h2><ol>${cfg.recos.map((r) => `<li><b>${esc(r[0])}</b> ${esc(r[1])}</li>`).join('')}</ol><p class="src">Lectura del 30 de noviembre de 2026.</p></div></div>
 </div></section>
 </div>`;
+      // La entrada se anima al abrir la sección o cambiar de pantalla, no al tocar una pieza.
+      if (this.status !== 'loading') this.fresh = false;
     }
   }
 

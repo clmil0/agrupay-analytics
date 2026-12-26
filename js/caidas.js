@@ -33,7 +33,7 @@
   const hmd = (t, now) => { const a = limaDay(t), b = limaDay(now); return hm(t) + (a > b ? ' (mañana)' : a < b ? ' (ayer)' : ''); };
   const dayLabel = (t, now) => { const a = limaDay(t); if (a === limaDay(now)) return 'Hoy'; if (a === limaDay(now - 24 * H)) return 'Ayer'; return new Date(t - 5 * H).toLocaleDateString('es-PE', { timeZone: 'UTC', day: 'numeric', month: 'short' }).replace('.', ''); };
   const dur = (ms) => { const m = Math.max(0, Math.round(ms / MIN)), h = Math.floor(m / 60), r = m % 60; return h ? h + ' h' + (r ? ' ' + pad(r) + ' min' : '') : r + ' min'; };
-  const nf = (n) => String(Math.round(+n || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  const nf = (n) => Math.round(+n || 0).toLocaleString('es-PE');
   const parseHM = (s) => { const x = /^(\d{1,2}):(\d{2})$/.exec(s || ''); return x ? +x[1] * 60 + +x[2] : null; };
   const atToday = (s, now) => { const m = parseHM(s); return m == null ? null : limaMid(now) + m * MIN; };
   const and = (a) => (a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' y ' + a[a.length - 1]);
@@ -114,13 +114,7 @@
     set(p) { Object.assign(this.s, p); this.render(); }
     setForm(p) { this.s.form = { ...this.s.form, ...p }; this.render(); }
     setDlg(p) { this.s.dlg = { ...this.s.dlg, ...p }; this.render(); }
-    toast(t) {
-      clearTimeout(this._tt);
-      let el = document.querySelector('.lx-toast');
-      if (!el) { el = document.createElement('div'); el.className = 'lx-toast'; el.setAttribute('role', 'status'); document.body.appendChild(el); }
-      el.textContent = t;
-      this._tt = setTimeout(() => el.remove(), 3200);
-    }
+    toast(t) { UI.toast(t, { err: /^No se pudo/.test(t) }); }
     token() { return this.app.token(); }
     // El menú lateral muestra cuántas hay abiertas: se vuelve a dibujar si cambió.
     syncBadge() { const n = this.openCount(); if (n !== this._badge) { this._badge = n; if (this.app && this.app.state.section === 'caidas') this.app.render(); } }
@@ -210,7 +204,7 @@
       if (a === 'close') this.set({ dlg: null });
       else if (a === 'f-bank') { const F = this.s.form; this.setForm({ banks: F.banks.includes(ds.b) ? F.banks.filter((x) => x !== ds.b) : F.banks.concat(ds.b) }); }
       else if (a === 'f-kind') this.setForm({ kind: ds.v });
-      else if (a === 'use') { const b = this.bank(ds.b); this.setForm({ banks: [ds.b], from: b.last_email_at ? hm(b.last_email_at) : '' }); const t = this.el.querySelector('[data-anchor="form"]'); if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+      else if (a === 'use') { const b = this.bank(ds.b); this.setForm({ banks: [ds.b], from: b.last_email_at ? hm(b.last_email_at) : '' }); const t = this.el.querySelector('[data-anchor="form"]'); if (t) t.scrollIntoView({ behavior: UI.smooth(), block: 'start' }); }
       else if (a === 'announce') { if (this.formState().ok) this.set({ dlg: { type: 'announce', confirm: '' } }); }
       else if (a === 'push') this.set({ dlg: { type: 'push', dir: ds.dir, sel: ds.ids ? ds.ids.split(',') : [], step: 'pick' } });
       else if (a === 'extend') this.set({ dlg: { type: 'extend', id: O.id, hours: 6 } });
@@ -312,7 +306,8 @@
     }
 
     // ── Dibujo ──
-    render() {
+    render() { UI.draw(this.el, () => this.draw()); }
+    draw() {
       if (!this.d) { this.el.innerHTML = `<section class="card lx-card"><div class="lx-empty" style="border-top:0">Cargando caídas…</div></section>`; return; }
       const now = this.now(), open = this.open(), late = this.lateCount();
       const win = inWindow(now);
@@ -329,7 +324,7 @@
         ${this.s.dlg ? this.dialog(now) : ''}`;
       // Sólo se quita «noscroll» si lo puso un diálogo de esta sección.
       if (this.s.dlg) document.documentElement.classList.add('noscroll'); else if (this._dlgWas) document.documentElement.classList.remove('noscroll');
-      this._dlgWas = !!this.s.dlg;
+      this._dlgWas = this._dlgOpen = !!this.s.dlg;
       if (active) { const f = document.getElementById(active); if (f) f.focus({ preventScroll: true }); }
       else if (this.s.dlg) { const c = document.getElementById('cx-confirm'); if (c) c.focus({ preventScroll: true }); }
     }
@@ -367,7 +362,7 @@
           <div class="lx-field"><span>Banco</span><div class="cx-chips">${this.d.banks.map((b) => { const on = F.banks.includes(b.bank), isOpen = openIds.includes(b.bank); return `<button class="cx-bchip${on ? ' on' : ''}" data-ca="f-bank" data-b="${e_(b.bank)}"${isOpen && !on ? ' disabled' : ''} aria-pressed="${on}">${e_(b.name)}${isOpen && !on ? '<small>abierta</small>' : ''}</button>`; }).join('')}</div></div>
           <div class="lx-row2">
             <label class="lx-field">Desde (hora de Lima, hoy)<input id="cx-from" type="time" value="${e_(F.from)}"><small class="cx-hint">${e_(hint)}</small></label>
-            <div class="lx-field"><span>Qué pasa</span><div class="seg cx-seg">${Object.entries(KIND).map(([v, l]) => `<button class="${F.kind === v ? 'on' : ''}" data-ca="f-kind" data-v="${v}">${l}</button>`).join('')}</div></div>
+            <div class="lx-field"><span>Qué pasa</span><div class="seg cx-seg" role="group" aria-label="Qué pasa" data-mark="cx-kind">${Object.entries(KIND).map(([v, l]) => `<button class="${F.kind === v ? 'on' : ''}" aria-pressed="${F.kind === v}" data-ca="f-kind" data-v="${v}">${F.kind === v ? '<i class="pill-on"></i>' : ''}<span>${l}</span></button>`).join('')}</div></div>
           </div>
           <div class="lx-field"><div class="cx-between"><span>Vence sola si no la cierras</span><span class="cx-strong"><b data-hours>${F.hours} h</b> · <span data-expiry>${from != null ? 'hasta las ' + hmd(from + F.hours * H, now) : 'desde la hora que pongas'}</span></span></div>
             <input id="cx-hours" class="cx-range" type="range" min="1" max="${MAX_HOURS}" step="1" value="${F.hours}" aria-label="Horas hasta que venza">
@@ -484,7 +479,7 @@
       }
       const word = this.confirmWord();
       const err = D.err || (D.type === 'resolve' ? this.resolveErr() : null);
-      return `<div class="lx-overlay"><div class="lx-dialog cx-dialog" role="dialog" aria-modal="true" aria-label="${e_(title)}">
+      return `<div class="lx-overlay${this._dlgOpen ? '' : ' anim-in'}"><div class="lx-dialog cx-dialog" role="dialog" aria-modal="true" aria-label="${e_(title)}">
         <div class="cx-dlg-head"><div><span class="cx-kicker">${e_(kicker)}</span><h3>${e_(title)}</h3>${sub ? `<span class="cx-mute">${e_(sub)}</span>` : ''}</div>
           <button class="cx-x" data-ca="close" aria-label="Cerrar">${ic('x', 18)}</button></div>
         ${body}

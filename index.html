@@ -13,8 +13,8 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="AlTanto">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="theme-color" content="#EFEDE7" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#121110" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#ece9e2">
+<script src="js/theme.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap">
@@ -25,7 +25,10 @@
 </head>
 <body>
 <div id="app" class="app"></div>
+<div id="toast" class="toasts" role="status"></div>
+<div id="toast-err" class="toasts" role="alert"></div>
 <noscript>Este panel necesita JavaScript.</noscript>
+<script src="js/ui.js"></script>
 <script src="js/panel.js"></script>
 <script src="js/guide.js"></script>
 <script src="js/lectores.js"></script>

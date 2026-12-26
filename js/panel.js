@@ -10,7 +10,7 @@ const COL = { a: 'var(--c-orange)', ink: 'var(--c-ink)', blue: 'var(--c-blue)', 
 
 const SECTIONS = [
   { id: 'resumen', label: 'Resumen', desc: 'Usuarios activos, instalaciones nuevas y qué trae a la gente de vuelta.' },
-  { id: 'hipotesis', label: 'Hipótesis', desc: 'Cada hipótesis de la prueba contra su meta, persona por persona y día a día. Se mide al cierre del rango.' },
+  { id: 'hipotesis', label: 'Hipótesis', desc: 'Cada hipótesis de la prueba contra su meta, persona por persona y día a día. Se mide en la fecha de corte.', asOf: true },
   { id: 'testers', label: 'Testers', desc: 'Quién es tester y quién no, su perfil, su encuesta y cómo se mueve cada uno.' },
   { id: 'bitacora', label: 'Bitácora', desc: 'Calendario de lo que hacemos: grupos de testers, versiones, conversaciones y cambios, y cómo se movieron las métricas antes y después.', fixed: true, noAud: true },
   { id: 'activacion', label: 'Activación y retención', desc: 'Onboarding por cohorte, hitos y retención D1 / D7 / D30.' },
@@ -471,11 +471,11 @@ async function upsertTesters(rows, token) {
 // y un tamaño en la cuadrícula de 12 columnas: full, lg (8), md (6) o sm (4).
 // `detail` es lo que se abre con «Ver detalle»: otra tarjeta, casi siempre una tabla.
 function base(o) {
-  return { id: o.id, title: o.title, sub: o.sub || '', meta: o.meta || '', size: o.wide ? 'full' : o.size || 'md', tone: o.tone || '', big: o.big || '', bigSub: o.bigSub || '', type: 'empty', detail: o.detail || null, dtitle: o.dtitle || 'Detalle', more: 0, action: o.action || null };
+  return { id: o.id, title: o.title, sub: o.sub || '', meta: o.meta || '', size: o.wide ? 'full' : o.size || 'md', tone: o.tone || '', big: o.big || '', bigSub: o.bigSub || '', type: 'empty', detail: o.detail || null, dtitle: o.dtitle || 'Detalle', more: 0, action: o.action || null, win: o.win || '' };
 }
 
-// Tope «redondo» del eje: 1, 2, 2,5, 5 o 10 por potencia de diez.
-const nice = (v) => { if (!(v > 0)) return 1; const m = Math.pow(10, Math.floor(Math.log10(v))); return [1, 2, 2.5, 5, 10].map((k) => k * m).find((x) => x >= v); };
+// Tope «redondo» del eje, con pasos cortos para que el gráfico llene su alto.
+const nice = (v) => { if (!(v > 0)) return 1; const m = Math.pow(10, Math.floor(Math.log10(v))); return [1, 1.2, 1.6, 2, 2.5, 3, 4, 5, 6, 8, 10].map((k) => k * m).find((x) => x >= v); };
 const SHORT = (v) => (Math.abs(v) >= 1000 ? nf.format(Math.round(v / 100) / 10) + ' k' : nf.format(Math.round(v * 10) / 10));
 // Curva suave (Catmull-Rom) por los puntos, en el lienzo de 1000 × 300 del gráfico de área.
 function curve(P) {
@@ -492,13 +492,17 @@ function curve(P) {
 // (la primera con relleno); si no, barras apiladas.
 function bars(ctx, o) {
   const vals = o.keys.map((k) => o.series.map((s) => Math.max(0, num(s.get(k)))));
-  const tots = vals.map((v) => v.reduce((a, b) => a + b, 0));
+  // `over`: series que ya están contadas dentro de otra (las corregidas, dentro de las
+  // clasificadas). No suman a la barra ni al total: van como una marca encima.
+  const tots = vals.map((v) => v.reduce((a, b, j) => (o.series[j].over ? a : a + b), 0));
   const fmt = o.fmt || N;
   const xl = o.xlab || fd;
   const n = o.keys.length;
   const multi = o.series.length > 1;
-  const stacked = multi && !o.area;
+  const stacked = o.series.filter((s) => !s.over).length > 1 && !o.area;
   const tips = o.keys.map((k, i) => (o.tipFn ? o.tipFn(k, vals[i]) : xl(k) + ' · ' + o.series.map((s, j) => (multi ? s.label + ' ' : '') + fmt(vals[i][j])).join(' · ')));
+  // Hoy va incompleto: se dice en su etiqueta y su barra sale rayada.
+  if (o.keys === ctx.days && o.keys[n - 1] === ctx.today) tips[n - 1] = tips[n - 1].replace(fd(ctx.today), fd(ctx.today) + ' (en curso)');
   const axis = n ? [xl(o.keys[0]), xl(o.keys[Math.floor((n - 1) / 2)]), xl(o.keys[n - 1])] : [];
   // Detalle: la tabla completa, lo más reciente arriba cuando son días.
   const rev = o.keys === ctx.days;
@@ -531,10 +535,15 @@ function bars(ctx, o) {
     });
   }
 
-  const max = Math.max(0, ...tots);
-  const hint = ctx.wide ? 'Pasa el cursor por una barra para ver el detalle' : 'Toca o desliza sobre las barras';
-  const list = o.keys.map((k, i) => ({ h: tots[i] > 0 ? Math.max(2, (tots[i] / max) * 100) + '%' : '0%', tip: tips[i], segs: o.series.map((s, j) => ({ f: vals[i][j], c: s.c })).filter((x) => x.f > 0) }));
-  return Object.assign(base(o), { type: max === 0 ? 'empty' : 'bars', bars: list, tip: hint, hint, axis, detail, dtitle, gap: n > 45 ? '2px' : n > 20 ? '3px' : '6px', legend: multi ? o.series.map((s) => ({ label: s.label, c: s.c })) : [] });
+  const max = Math.max(0, ...tots, ...vals.map((v) => Math.max(0, ...v.filter((_, j) => o.series[j].over))));
+  const top = nice(max), tf = o.fmt || SHORT;
+  const hint = 'Toca o desliza sobre las barras';
+  const list = o.keys.map((k, i) => ({
+    h: tots[i] > 0 ? Math.max(1.5, (tots[i] / top) * 100).toFixed(2) + '%' : '0%', tip: tips[i], now: rev && k === ctx.today,
+    segs: o.series.map((s, j) => ({ f: s.over ? 0 : vals[i][j], c: s.c })).filter((x) => x.f > 0),
+    over: o.series.map((s, j) => ({ y: ((vals[i][j] / top) * 100).toFixed(2), v: vals[i][j], c: s.c, on: !!s.over })).filter((x) => x.on && x.v > 0),
+  }));
+  return Object.assign(base(o), { type: max === 0 ? 'empty' : 'bars', bars: list, tip: hint, hint, axis, detail, dtitle, ticks: [top, top / 2, 0].map((v, i) => ({ top: i * 50, label: tf(v) })), gap: n > 45 ? '2px' : n > 20 ? '3px' : '6px', legend: multi ? o.series.map((s) => ({ label: s.label, c: s.c, over: !!s.over })) : [] });
 }
 
 // Ranking de barras horizontales: la tarjeta muestra los primeros `show`, el detalle todos.
@@ -543,13 +552,15 @@ function rank(o) {
   if (o.sort !== false) it.sort((a, b) => b.value - a.value);
   const max = o.max || Math.max(0, ...it.map((x) => x.value));
   const fmt = o.fmt || N;
-  const rows = it.map((x, i) => ({ label: x.label, value: fmt(x.value), note: x.note || '', tone: x.tone || 'var(--text)', w: max ? Math.min(100, (x.value / max) * 100) : 0, c: x.c || o.c || (i === 0 ? COL.a : COL.ink) }));
+  const rows = it.map((x, i) => ({ label: x.label, value: fmt(x.value), note: x.note || '', tone: x.tone || 'var(--text)', w: max ? Math.min(100, (x.value / max) * 100) : 0, c: x.c || o.c || COL.blue }));
   const show = o.show || 7;
-  return Object.assign(base(o), { type: !rows.length || max === 0 ? 'empty' : 'rank', rows: rows.slice(0, show), allRows: rows, more: Math.max(0, rows.length - show) });
+  return Object.assign(base(o), { type: !rows.length || max === 0 ? 'empty' : 'rank', rows: rows.slice(0, show), allRows: rows, ordered: o.sort === false, more: Math.max(0, rows.length - show) });
 }
 
 // Tabla. Una columna con `bar` dibuja una barrita bajo cada número y una con `heat`
-// tiñe la celda; ambas usan el valor crudo `n` de la celda (ver nc, pctCell).
+// tiñe la celda; ambas usan el valor crudo `n` de la celda (ver nc, pctCell). `heat: 'bad'`
+// tiñe de naranja (más es peor); si no, de azul. `heatAll` compara contra toda la tabla y
+// `strip` dibuja en el teléfono las columnas con calor como una tira (los 14 días).
 function table(o) {
   const grid = o.cols.map((c) => c.w || 'minmax(64px,1fr)').join(' ');
   const rows = (o.rows || []).map((row) => row.map((c) => (c && typeof c === 'object' ? c : { v: c })));
@@ -561,10 +572,14 @@ function table(o) {
     const has = ok(x.n);
     const bar = c.bar && has && tops[j] ? Math.max(0, +x.n) / tops[j] : null;
     const heat = c.heat && has ? (tops[j] > lows[j] ? (+x.n - lows[j]) / (tops[j] - lows[j]) : 1) : null;
-    return { v: x.v == null ? '—' : x.v, align: c.align || 'right', color: x.color || 'var(--text)', fw: x.fw || 400, heat, bar };
+    return { v: x.v == null ? '—' : x.v, align: c.align || 'right', color: x.color || 'var(--text)', fw: x.fw || 400, heat, bad: c.heat === 'bad', bar, n: has ? +x.n : null };
   }) }));
+  if (o.heatAll) {
+    const all = rows.flatMap((r) => r.filter((x, j) => o.cols[j].heat && ok(x.n)).map((x) => +x.n)), hi = Math.max(0, ...all);
+    trs.forEach((tr, i) => tr.cells.forEach((x, j) => { if (o.cols[j].heat && ok(rows[i][j].n)) x.heat = hi ? +rows[i][j].n / hi : 0; }));
+  }
   const show = o.show || 6;
-  return Object.assign(base(o), { type: trs.length ? 'table' : 'empty', trs: trs.slice(0, show), allTrs: trs, more: Math.max(0, trs.length - show), grid, minW: o.minW || '0px', cols: o.cols.map((c) => ({ label: c.label, align: c.align || 'right' })) });
+  return Object.assign(base(o), { strip: !!o.strip, type: trs.length ? 'table' : 'empty', trs: trs.slice(0, show), allTrs: trs, more: Math.max(0, trs.length - show), grid, minW: o.minW || '0px', cols: o.cols.map((c) => ({ label: c.label, align: c.align || 'right', heat: !!c.heat, bar: !!c.bar })) });
 }
 
 // Mezcla: una barra partida en bloques proporcionales y la lista con su parte.
@@ -574,7 +589,10 @@ function mix(o) {
   if (o.sort !== false) it.sort((a, b) => b.value - a.value);
   const tot = it.reduce((a, x) => a + x.value, 0);
   const fmt = o.fmt || N;
-  const segs = it.map((x, i) => ({ label: x.label, value: fmt(x.value), f: x.value, pct: P(r1((x.value / tot) * 100)), note: x.note || '', c: x.c || MIXPAL[i % MIXPAL.length] }));
+  // El color es de la categoría (por orden alfabético) y no de su puesto, así no cambia de dueño
+  // al mover el rango. Con más de seis, las seis mayores tienen color propio y el resto, uno neutro.
+  const own = new Map(it.length > MIXPAL.length ? it.map((x, i) => [x.label, MIXPAL[i] || 'var(--text3)']) : (o.items || []).map((x) => x.label).sort().map((l, i) => [l, MIXPAL[i % MIXPAL.length]]));
+  const segs = it.map((x) => ({ label: x.label, value: fmt(x.value), f: x.value, pct: P(r1((x.value / tot) * 100)), note: x.note || '', c: x.c || own.get(x.label) }));
   const show = o.show || 6;
   return Object.assign(base(o), { type: tot ? 'mix' : 'empty', big: o.big || (tot ? fmt(tot) : ''), segs, rows: segs.slice(0, show), more: Math.max(0, segs.length - show) });
 }
@@ -587,7 +605,7 @@ function gauge(o) {
 
 // Mosaicos oscuros (o naranjas, para lo que hay que mirar). Tocar uno abre el detalle.
 function tiles(o) {
-  const it = o.items || [];
+  const it = (o.items || []).slice().sort((a, b) => (b.tone === 'orange') - (a.tone === 'orange'));
   const show = o.show || 8;
   return Object.assign(base(o), { type: it.length ? 'tiles' : 'empty', tiles: it.slice(0, show), allTiles: it, more: Math.max(0, it.length - show) });
 }
@@ -598,7 +616,20 @@ function rings(o) {
   return Object.assign(base(o), { type: it.length ? 'rings' : 'empty', rings: it.map((x) => ({ label: x.label, value: Math.max(0, Math.min(100, +x.value)), txt: P(r1(x.value)), c: x.c || COL.a })) });
 }
 
-const kpi = (label, value, sub, color) => ({ label, value, sub: sub || '', color: color || 'var(--text)' });
+// `raw`: el valor sin redondear, para comparar períodos cuando el texto redondea mucho.
+const kpi = (label, value, sub, color, raw) => ({ label, value, sub: sub || '', color: color || 'var(--text)', raw: ok(raw) ? +raw : null });
+// Los KPI que suman o promedian el rango elegido, y si subir es bueno ('up'), malo ('down') o
+// ninguno ('flat'). Sólo éstos se comparan con el período anterior: DAU, WAU, MAU, retención o lo
+// de «30 días» son fotos de una fecha o ventanas fijas y compararlos engañaría.
+const CMP = {
+  resumen: { 'Pro activos por día': 'up', 'Instalaciones nuevas': 'up', 'Sesiones por persona': 'up' },
+  uso: { 'Visitas a pantallas': 'up', 'Minutos en la app': 'flat', 'Minutos por persona': 'flat', 'Funciones usadas': 'flat' },
+  correo: { 'Correos reconocidos': 'up', 'Sin monto': 'down', 'Sin reconocer': 'down', 'Latencia p50': 'down', 'Permisos revocados': 'down' },
+  clasificacion: { 'Clasificado automático': 'up', 'Clasificados a mano': 'flat', 'Reglas creadas': 'up', 'Deshecho tras clasificar': 'down' },
+  monitoreo: { 'Cadenas con compras': 'flat', 'Se clasifican solas': 'up', 'Corregidas después': 'down', 'Cadenas en alerta': 'down', 'Personas que corrigieron': 'down' },
+  comercios: { 'Comercios distintos': 'flat', 'Tarjeta: se clasifican solos': 'up', 'Precisión automática': 'up', 'Tarjeta: a mano': 'flat', 'Canales digitales': 'flat' },
+  calidad: { 'Arranque p50': 'down', 'Arranque p90': 'down', Crashes: 'down', Cuelgues: 'down', Errores: 'down', 'Face ID fallido': 'down' },
+};
 
 // ── Personas (v22) ───────────────────────────────────────────────────────
 // Una por instalación: su perfil, su fila de analytics_testers (si la tiene) y
@@ -717,7 +748,7 @@ function hypCard(h, pop, asOf, ctx) {
 // Lista de instalaciones para marcar testers. La búsqueda y la edición viven en app.js.
 function roster(o, all) {
   const list = all.slice().sort((a, b) => (b.tester - a.tester) || String(b.last || '').localeCompare(String(a.last || '')));
-  return Object.assign(base(o), { type: 'roster', people: list.map((p) => ({ id: p.id, short: p.short, alias: p.alias, email: p.email, tester: p.tester, persona: p.persona, iphone: p.iphone, channel: lab('channel', p.channel || null), first: p.first, last: p.last, days: p.days.size, cohort: p.cohort, step: p.step })), rows: [] });
+  return Object.assign(base(o), { type: 'roster', people: list.map((p) => ({ id: p.id, short: p.short, alias: p.alias, email: p.email, tester: p.tester, persona: p.persona, iphone: p.iphone, channel: lab('channel', p.channel || null), first: p.first, last: p.last, days: p.days.size, cohort: p.cohort, step: p.step })), total: o.total, rows: [] });
 }
 
 // ── Bitácora (v25) ───────────────────────────────────────────────────────
@@ -944,7 +975,7 @@ function sistema(ctx) {
   const ORG = { auto: 'Automática', panel: 'Desde el panel' };
   return {
     kpis: [
-      kpi('Estado', bad ? N(bad) + ' con falla' : warn ? N(warn) + ' por revisar' : 'Todo bien', bad + warn ? checks.filter((c) => c.state === 'bad' || c.state === 'warn').map((c) => c.title).join(' · ') : 'todos los chequeos', bad ? 'var(--neg)' : warn ? 'var(--c-orange)' : 'var(--pos)'),
+      kpi('Estado', bad ? N(bad) + ' con falla' : warn ? N(warn) + ' por revisar' : 'Todo bien', bad + warn ? checks.filter((c) => c.state === 'bad' || c.state === 'warn').map((c) => c.title).join(' · ') : 'todos los chequeos', bad ? 'var(--neg)' : warn ? 'var(--accent)' : 'var(--pos)'),
       kpi('Última revisión', HM(sys.checked_at || sys.refreshed_at), AGO(sys.checked_at || sys.refreshed_at) + ' · cada ' + (sys.schedule_min || 5) + ' min'),
       kpi('Último evento recibido', AGO(det.last_event_at), HM(det.last_event_at)),
       kpi('Eventos hoy', N(det.today_events), N(det.today_installs) + ' instalaciones enviaron'),
@@ -1005,7 +1036,8 @@ function build(id, ctx) {
     const TC = [COL.a, COL.blue, COL.green, COL.gold];
     // El avance empieza el día en que empezó la primera persona.
     const first = pop.reduce((a, p) => (!a || p.start < a ? p.start : a), null);
-    const tdays = first ? days.filter((d) => d >= first) : [];
+    const tdays = [];
+    for (let d = first; d && d <= asOf; d = addD(d, 1)) tdays.push(d);
     const series = trend.map((h, i) => {
       const m = new Map(tdays.map((d) => { const ps = pop.filter((p) => p.start <= d); return [d, ps.length ? (ps.filter((p) => h.ev(p, d, hctx).v === true).length / ps.length) * 100 : 0]; }));
       return { label: h.code + ' · ' + h.name, c: TC[i % TC.length], get: (d) => m.get(d) };
@@ -1023,7 +1055,7 @@ function build(id, ctx) {
       cards: HYP.map((h) => hypCard(h, pop, asOf, hctx)).concat([
         // Con su propio ctx.days, para que el detalle ponga lo más reciente arriba.
         bars(Object.assign({}, ctx, { days: tdays }), { id: 'h-trend', wide: true, area: true, top: 100, title: 'Cómo avanzan día a día', sub: 'De las personas que ya habían empezado, cuántas lo lograron hasta ese día. Metas: H0 60 %, H2 80 %, H3 60 %, H9 50 %.' + goalNote, keys: tdays, fmt: (v) => P(r1(v)), tipFn: (d, v) => fd(d) + ' · ' + trend.map((h, i) => h.code + ' ' + P(r1(v[i]))).join(' · '), series }),
-        table({ id: 'h-days', wide: true, show: 12, minW: '860px', title: 'Sesiones con acción por día de la prueba', sub: 'Una fila por persona; D1 es su primer día. Más intenso, más sesiones; «·» es un día sin ninguna y el vacío, un día que aún no llega.',
+        table({ id: 'h-days', wide: true, heatAll: true, strip: true, show: 12, minW: '860px', title: 'Sesiones con acción por día de la prueba', sub: 'Una fila por persona; D1 es su primer día. Más intenso, más sesiones; «·» es un día sin ninguna y el vacío, un día que aún no llega.',
           cols: [{ label: 'Persona', align: 'left', w: 'minmax(110px,1.6fr)' }].concat(D14.map((n) => ({ label: 'D' + n, heat: true, align: 'center', w: 'minmax(34px,.5fr)' }))).concat([{ label: 'Total', bar: true, w: 'minmax(56px,.8fr)' }]),
           rows: pop.slice().sort((a, b) => (a.start < b.start ? -1 : a.start > b.start ? 1 : 0)).map((p) => [{ v: pname(p), fw: 500 }].concat(D14.map((n) => { const d = relD(p, n); if (d > asOf) return { v: '' }; const v = num((p.days.get(d) || {}).action_sessions); return v ? { v: N(v), n: v } : { v: '·', color: 'var(--text3)' }; })).concat([nc(span(p, 1, 14, 'action_sessions', asOf))])) }),
       ]),
@@ -1033,7 +1065,10 @@ function build(id, ctx) {
   if (id === 'testers') {
     const all = people(D);
     const pop = all.filter((p) => inAud(p, ctx.aud, ctx.cohort));
-    const Ts = all.filter((p) => p.tester), Os = all.filter((p) => !p.tester);
+    // El grupo y las personas elegidas filtran toda la sección; la audiencia, las listas
+    // (las cifras ya comparan testers contra el resto).
+    const pool = all.filter((p) => inAud(p, 'all', ctx.cohort));
+    const Ts = pool.filter((p) => p.tester), Os = pool.filter((p) => !p.tester);
     const actIn = (p, a, b) => { let n = 0; p.days.forEach((x, d) => { if (d >= a && d <= b && num(x.events) > 0) n++; }); return n; };
     const act7 = (ps) => ps.filter((p) => actIn(p, addD(ctx.end, -6), ctx.end) > 0).length;
     const perAct = (ps) => { const m = new Map(); ps.forEach((p) => p.days.forEach((x, d) => { if (num(x.events) > 0) m.set(d, (m.get(d) || 0) + 1); })); return (d) => m.get(d) || 0; };
@@ -1043,14 +1078,14 @@ function build(id, ctx) {
     const cnt = (f) => items(group(Ts, f, () => 1));
     return {
       kpis: [
-        kpi('Testers marcados', N(Ts.length), 'de ' + N(all.length) + ' instalaciones'),
+        kpi('Testers marcados', N(Ts.length), 'de ' + N(pool.length) + ' instalaciones'),
         kpi('Testers activos', N(act7(Ts)), '7 días al ' + fd(ctx.end)),
         kpi('No testers activos', N(act7(Os)), '7 días al ' + fd(ctx.end)),
         kpi('Testers sin perfil', N(noProfile), 'falta persona, edad o género', noProfile ? 'var(--warn)' : null),
         kpi('Encuestas respondidas', N(Ts.filter(surveyed).length), 'de ' + N(Ts.length) + ' testers'),
       ],
       cards: [
-        roster({ id: 'roster', wide: true, title: 'Instalaciones', sub: 'Marca quién es tester y toca Editar para su perfil y su encuesta. Cada tester ve el inicio de su ID en Configuración › Ayuda › «Enviar estadísticas ahora».' }, all),
+        roster({ id: 'roster', wide: true, total: all.length, title: 'Instalaciones', sub: 'Marca quién es tester y toca Editar para su perfil y su encuesta. Cada tester ve el inicio de su ID en Configuración › Ayuda › «Enviar estadísticas ahora».' }, pop),
         bars(ctx, { id: 't-active', size: 'lg', area: true, title: 'Activos por día', sub: 'Personas con al menos un evento: testers contra el resto.', keys: days, tipFn: (d, v) => fd(d) + ' · ' + N(v[0]) + ' testers · ' + N(v[1]) + ' no testers', series: [{ label: 'Testers', c: COL.a, get: perAct(Ts) }, { label: 'No testers', c: COL.blue, get: perAct(Os) }] }),
         mix({ id: 't-persona', size: 'sm', title: 'Testers por user persona', bigSub: 'testers', items: cnt((p) => p.persona || 'Sin persona') }),
         table({ id: 't-activity', wide: true, show: 10, minW: '980px', title: 'Actividad por persona', sub: lab('aud', ctx.aud) + ' del ' + fd(st) + ' al ' + fd(ctx.end) + '. «Con acción»: sesiones en las que registró o revisó algo. «De valor»: clasificar, reglas, metas, asistente…',
@@ -1069,7 +1104,8 @@ function build(id, ctx) {
     const last = lastDay ? dam.get(lastDay) : null;
     const avg = da.length ? sum(da, 'active_installs') / da.length : null;
     const avgPro = da.length ? sum(da, 'active_pro') / da.length : null;
-    const wk = latest(D.analytics_weekly_active, 'week'); const mo = latest(D.analytics_monthly_active, 'month');
+    const upTo = (rows, k) => latest((rows || []).filter((x) => String(x[k]).slice(0, 10) <= ctx.end), k);
+    const wk = upTo(D.analytics_weekly_active, 'week'); const mo = upTo(D.analytics_monthly_active, 'month');
     const ni = inR(D.analytics_new_installs_daily, st); const nim = byDay(ni);
     const act = sum(da, 'active_installs');
     const weeks = (D.analytics_weekly_active || []).map((x) => String(x.week).slice(0, 10)).sort().slice(-12);
@@ -1078,25 +1114,24 @@ function build(id, ctx) {
     const hours = new Map((D.analytics_open_hours_30d || []).map((x) => [num(x.hour), num(x.opens)]));
     const peak = [...hours.entries()].sort((a, b) => b[1] - a[1])[0];
     const dv = (d, k) => num(dam.get(d) && dam.get(d)[k]);
-    const space = D._system ? [spaceCard(ctx, D._system)] : [];
     return {
       kpis: [
-        kpi('DAU', N(last && last.active_installs), last ? fd(lastDay) + ' · promedio ' + N0(avg) : '—'),
-        kpi('WAU', N(wk && wk.active_installs), wk ? 'semana del ' + fd(wk.week) : '—'),
-        kpi('MAU', N(mo && mo.active_installs), mo ? MESL[+String(mo.month).slice(5, 7) - 1] : '—'),
-        kpi('Pro activos por día', N0(avgPro), avg ? P(Math.round((avgPro / avg) * 1000) / 10) + ' de los activos' : '—'),
+        kpi('DAU', N(last && last.active_installs), last ? fd(lastDay) + (lastDay === T ? ', en curso' : '') + ' · promedio ' + N0(avg) : '—'),
+        kpi('WAU', N(wk && wk.active_installs), wk ? 'semana del ' + fd(wk.week) : 'esa semana no está cargada'),
+        kpi('MAU', N(mo && mo.active_installs), mo ? MESL[+String(mo.month).slice(5, 7) - 1] : 'ese mes no está cargado'),
+        kpi('Pro activos por día', N0(avgPro), avg ? P(Math.round((avgPro / avg) * 1000) / 10) + ' de los activos' : '—', null, avgPro),
         kpi('Instalaciones nuevas', N(sum(ni, 'new_users')), 'en ' + R + ' días'),
-        kpi('Sesiones por persona', act ? N(Math.round((sum(da, 'sessions') / act) * 10) / 10) : '—', 'por día activo'),
+        kpi('Sesiones por persona', act ? N(Math.round((sum(da, 'sessions') / act) * 10) / 10) : '—', 'por día activo', null, act ? sum(da, 'sessions') / act : null),
       ],
       cards: [
-        bars(ctx, { id: 'dau', size: 'lg', area: true, avgLine: true, title: 'Usuarios activos por día', sub: 'Instalaciones distintas con al menos un evento.', big: N0(avg), bigSub: 'activos por día en promedio', keys: days, tipFn: (d, v) => fd(d) + ' · ' + N(v[0]) + ' activos · ' + N(v[1]) + ' Pro', series: [{ label: 'Activos', c: COL.a, get: (d) => dv(d, 'active_installs') }, { label: 'Pro', c: COL.ink, dash: true, get: (d) => dv(d, 'active_pro') }] }),
+        bars(ctx, { id: 'dau', size: 'lg', area: true, avgLine: true, title: 'Usuarios activos por día', sub: 'Instalaciones distintas con al menos un evento.', big: N0(avg), bigSub: 'activos por día en promedio', keys: days, tipFn: (d, v) => fd(d) + ' · ' + N(v[0]) + ' activos · ' + N(v[1]) + ' Pro', series: [{ label: 'Activos', c: COL.a, get: (d) => dv(d, 'active_installs') }, { label: 'Pro', c: COL.gold, get: (d) => dv(d, 'active_pro') }] }),
         gauge({ id: 'pro-share', title: 'Pro entre los activos', value: avg ? (avgPro / avg) * 100 : null, caption: 'de los activos de cada día son Pro', rows: [{ label: 'Pro por día', value: N0(avgPro), c: COL.gold }, { label: 'Gratis por día', value: avg ? N0(avg - avgPro) : '—', c: '#fff' }],
           dtitle: 'Día por día', detail: table({ id: 'pro-share-d', show: Infinity, cols: [{ label: 'Día', align: 'left', w: 'minmax(96px,1.3fr)' }, { label: 'Activos', bar: true }, { label: 'Pro' }, { label: '% Pro', heat: true }], rows: days.slice().reverse().filter((d) => dam.has(d)).map((d) => [{ v: fd(d), fw: 500 }, nc(dv(d, 'active_installs')), N(dv(d, 'active_pro')), pctCell(pct(dv(d, 'active_pro'), dv(d, 'active_installs')))]) }) }),
         bars(ctx, { id: 'installs', title: 'Instalaciones nuevas', sub: 'Las que ya usaban la app antes de la analítica cuentan aparte.', big: N(sum(ni, 'new_users')), bigSub: 'nuevas · ' + N(sum(ni, 'installs')) + ' en total', keys: days, series: [{ label: 'Nuevas', c: COL.a, get: (d) => num(nim.get(d) && nim.get(d).new_users) }, { label: 'Ya la usaban', c: COL.mute, get: (d) => num(nim.get(d) && nim.get(d).existing_users_updated) }] }),
-        bars(ctx, { id: 'wau', title: 'Activos por semana', sub: 'WAU. La semana empieza el lunes.', meta: '12 semanas', klabel: 'Semana', keys: weeks, xlab: (w) => fd(w), tipFn: (w, v) => 'Semana del ' + fd(w) + ' · ' + N(v[0] + v[1]) + ' activos · ' + N(v[1]) + ' Pro', series: [{ label: 'Gratis', c: COL.ink, get: (w) => { const x = wkm.get(w); return x ? num(x.active_installs) - num(x.active_pro) : 0; } }, { label: 'Pro', c: COL.a, get: (w) => num(wkm.get(w) && wkm.get(w).active_pro) }] }),
+        bars(ctx, { id: 'wau', title: 'Activos por semana', sub: 'WAU. La semana empieza el lunes.', meta: '12 semanas', klabel: 'Semana', keys: weeks, xlab: (w) => fd(w), tipFn: (w, v) => 'Semana del ' + fd(w) + ' · ' + N(v[0] + v[1]) + ' activos · ' + N(v[1]) + ' Pro', series: [{ label: 'Gratis', c: COL.ink, get: (w) => { const x = wkm.get(w); return x ? num(x.active_installs) - num(x.active_pro) : 0; } }, { label: 'Pro', c: COL.gold, get: (w) => num(wkm.get(w) && wkm.get(w).active_pro) }] }),
         mix({ id: 'sources', title: 'Qué trae a la gente de vuelta', sub: 'Aperturas por origen.', bigSub: 'aperturas en ' + R + ' días', items: items(group(src, (x) => x.source, (x) => x.opens), 'src') }),
         bars(ctx, { id: 'hours', area: true, title: 'Hora de apertura', sub: 'Aperturas por hora, en hora de Lima.', meta: '30 días', big: peak ? peak[0] + ':00' : '', bigSub: 'la hora con más aperturas', klabel: 'Hora', keys: [...Array(24).keys()], xlab: (h) => h + ' h', tipFn: (h, v) => h + ':00 – ' + h + ':59 · ' + N(v[0]) + ' aperturas', series: [{ label: 'Aperturas', c: COL.blue, get: (h) => hours.get(h) || 0 }] }),
-      ].concat(space),
+      ],
     };
   }
 
@@ -1114,9 +1149,9 @@ function build(id, ctx) {
     const sent = group(nt, (x) => x.type, (x) => x.sent);
     return {
       kpis: [
-        kpi('Retención D1', P(w('d1_pct')), 'volvió al día siguiente'),
-        kpi('Retención D7', P(w('d7_pct')), 'volvió entre el día 7 y el 13'),
-        kpi('Retención D30', P(w('d30_pct')), 'volvió entre el día 30 y el 59'),
+        kpi('Retención D1', P(w('d1_pct')), 'volvió al día siguiente · 16 semanas'),
+        kpi('Retención D7', P(w('d7_pct')), 'volvió del día 7 al 13 · 16 semanas'),
+        kpi('Retención D30', P(w('d30_pct')), 'volvió del día 30 al 59 · 16 semanas'),
         kpi('Terminan el onboarding', first ? P(Math.round((fin / first) * 1000) / 10) : '—', first ? N(fin) + ' de ' + N(first) : '—'),
       ],
       cards: [
@@ -1144,7 +1179,7 @@ function build(id, ctx) {
       kpis: [
         kpi('Visitas a pantallas', N(sum(sc, 'views')), 'sin continuaciones'),
         kpi('Minutos en la app', N0(sum(sc, 'minutes')), 'en ' + R + ' días'),
-        kpi('Minutos por persona', dauDays ? N(Math.round((sum(sc, 'minutes') / dauDays) * 10) / 10) : '—', 'por día activo'),
+        kpi('Minutos por persona', dauDays ? N(Math.round((sum(sc, 'minutes') / dauDays) * 10) / 10) : '—', 'por día activo', null, dauDays ? sum(sc, 'minutes') / dauDays : null),
         kpi('Miran ≥ 3 meses atrás', mbTot ? P(Math.round((mb3 / mbTot) * 1000) / 10) : '—', '30 días'),
         kpi('Funciones usadas', N(new Set(fu.map((x) => x.feature)).size), 'distintas'),
       ],
@@ -1192,7 +1227,7 @@ function build(id, ctx) {
         kpi('Correos reconocidos', N(tot), 'en ' + R + ' días'),
         kpi('Sin monto', tot ? P(Math.round((miss / tot) * 1000) / 10) : '—', N(miss) + ' correos', tot && miss / tot >= 0.05 ? 'var(--neg)' : null),
         kpi('Sin reconocer', P(pctUnrec), 'de lo revisado en lecturas'),
-        kpi('Latencia p50', MIN(lat.length ? Math.round(wavg(lat, 'p50_min', 'movements') * 10) / 10 : null), 'correo → movimiento'),
+        kpi('Latencia p50', MIN(lat.length ? Math.round(wavg(lat, 'p50_min', 'movements') * 10) / 10 : null), 'correo → movimiento', null, lat.length ? wavg(lat, 'p50_min', 'movements') : null),
         kpi('Permisos revocados', N(revoked), 'desconexiones «revoked»', revoked ? 'var(--warn)' : null),
       ],
       cards: [
@@ -1315,7 +1350,7 @@ function build(id, ctx) {
     const serious = alerts.filter((c) => levelOf(c) !== LEVEL.vigilar).length;
     const pairTxt = (c) => { const t = topOf(c.pairs); return t ? t[0] : '—'; };
     const alertRow = (c) => { const lv = levelOf(c); return [{ v: c.chain, fw: 600 }, { v: lv[0], color: lv[1], fw: 600 }, { v: engOf(c) }, nc(c.arrived), N(c.auto), { v: N(c.corr), color: 'var(--warn)', fw: 600 }, pctCell(rateOf(c), 10), N(c.corrP.size), { v: pairTxt(c) }]; };
-    const alertCols = [{ label: 'Cadena', align: 'left', w: 'minmax(120px,1.4fr)' }, { label: 'Nivel', align: 'left', w: 'minmax(64px,.7fr)' }, { label: 'Motor', align: 'left', w: 'minmax(110px,1.2fr)' }, { label: 'Llegaron', bar: true }, { label: 'Solas' }, { label: 'Corregidas' }, { label: '% corregidas', heat: true }, { label: 'Personas' }, { label: 'La mueven', align: 'left', w: 'minmax(170px,1.8fr)' }];
+    const alertCols = [{ label: 'Cadena', align: 'left', w: 'minmax(120px,1.4fr)' }, { label: 'Nivel', align: 'left', w: 'minmax(64px,.7fr)' }, { label: 'Motor', align: 'left', w: 'minmax(110px,1.2fr)' }, { label: 'Llegaron', bar: true }, { label: 'Solas' }, { label: 'Corregidas' }, { label: '% corregidas', heat: 'bad' }, { label: 'Personas' }, { label: 'La mueven', align: 'left', w: 'minmax(170px,1.8fr)' }];
     const engines = [...ENG.entries()].filter(([e]) => e).sort((a, b) => b[1].auto - a[1].auto);
     const pairs = [...PAIRS.entries()].sort((a, b) => b[1].m - a[1].m);
     // Candidatos para el directorio: llegan sin categoría y la gente les pone casi siempre la misma.
@@ -1324,7 +1359,7 @@ function build(id, ctx) {
     const personTable = (c, show, wide) => {
       const list = [...c.byP.entries()].sort((a, b) => b[1].corr - a[1].corr || b[1].arrived - a[1].arrived);
       const cols = [{ label: 'Persona', align: 'left', w: 'minmax(110px,1.4fr)' }].concat(wide ? [{ label: 'Correo', align: 'left', w: 'minmax(170px,1.8fr)' }, { label: 'Tester', align: 'left', w: 'minmax(54px,.6fr)' }] : [])
-        .concat([{ label: 'Llegaron', bar: true }, { label: 'Solas' }, { label: 'Corrigió' }, { label: 'Cómo la movió', align: 'left', w: 'minmax(160px,1.8fr)' }]).concat(wide ? [{ label: 'Último día', align: 'left', w: 'minmax(80px,.9fr)' }] : []);
+        .concat([{ label: 'Llegaron', bar: true, w: 'minmax(56px,.7fr)' }, { label: 'Solas', w: 'minmax(44px,.6fr)' }, { label: 'Corrigió', w: 'minmax(56px,.7fr)' }, { label: 'Cómo la movió', align: 'left', w: 'minmax(150px,2.2fr)' }]).concat(wide ? [{ label: 'Último día', align: 'left', w: 'minmax(80px,.9fr)' }] : []);
       return { cols, rows: list.map(([iid, p]) => { const mv = [...p.moves.entries()].sort((a, b) => b[1] - a[1]).map(([k, v]) => k + (v > 1 ? ' ×' + v : '')).join(' · ') || '—';
         const pr = PM.get(iid);
         return [{ v: who(iid), fw: 500 }].concat(wide ? [{ v: mail(iid), color: 'var(--text2)' }, pr && pr.tester ? 'Sí' : 'No'] : []).concat([nc(p.arrived), N(p.auto), p.corr ? { v: N(p.corr), color: 'var(--warn)', fw: 600 } : '0', { v: mv }]).concat(wide ? [fd(p.last)] : []); }), show };
@@ -1333,7 +1368,7 @@ function build(id, ctx) {
       const lv = levelOf(c), t = personTable(c, 5, false), d = personTable(c, Infinity, true);
       const names = [...c.names.entries()].sort((a, b) => b[1] - a[1]).map(([n]) => n);
       return table({ id: 'mon-c-' + i, size: 'md', title: c.chain, meta: lv[0], sub: N(c.corr) + ' de ' + N(c.auto) + ' corregidas (' + (rateOf(c) == null ? '—' : P(r1(rateOf(c)))) + ') · ' + engOf(c) + ' · nombres: ' + names.slice(0, 3).join(', ') + (names.length > 3 ? ' y ' + (names.length - 3) + ' más' : ''),
-        cols: t.cols, rows: t.rows, show: 5, minW: '520px', dtitle: 'Persona por persona', detail: table({ id: 'mon-c-' + i + '-d', show: Infinity, minW: '860px', cols: d.cols, rows: d.rows }) });
+        cols: t.cols, rows: t.rows, show: 5, dtitle: 'Persona por persona', detail: table({ id: 'mon-c-' + i + '-d', show: Infinity, minW: '860px', cols: d.cols, rows: d.rows }) });
     });
     const nameRows = chains.filter((c) => c.arrived > 0).sort((a, b) => b.names.size - a.names.size || b.arrived - a.arrived)
       .map((c) => { const ns = [...c.names.keys()]; return [{ v: c.chain, fw: 500 }, nc(ns.length), { v: ns.slice(0, 4).join(' · ') + (ns.length > 4 ? ' …' : ''), color: 'var(--text2)' }, N(c.arrived), N(c.ppl.size)]; });
@@ -1349,8 +1384,8 @@ function build(id, ctx) {
       cards: [
         table({ id: 'mon-alerts', wide: true, show: 8, minW: '900px', title: 'Alertas: dónde la gente corrige al motor', sub: 'Cadenas a las que la gente les cambió la categoría que puso el motor. Alta: 2 personas o más y 20 % o más corregidas. Media: 10 % o más. Vigilar: el resto.', cols: alertCols, rows: alerts.map(alertRow),
           dtitle: 'Todas las cadenas corregidas', detail: table({ id: 'mon-alerts-d', show: Infinity, minW: '900px', cols: alertCols, rows: alerts.map(alertRow) }) }),
-        bars(ctx, { id: 'mon-days', size: 'lg', title: 'Lo que clasificó el motor y lo que se corrigió', sub: 'Compras con tarjeta que llegaron con categoría y, el día en que pasó, las que la gente corrigió.', keys: days, series: [{ label: 'Clasificó el motor', c: COL.blue, get: (d) => autoDay.get(d) || 0 }, { label: 'Corregidas', c: COL.a, get: (d) => corrDay.get(d) || 0 }] }),
-        table({ id: 'mon-engines', size: 'sm', title: 'Por motor', sub: 'Cuánto clasifica cada motor y cuánto se le corrige.', cols: [{ label: 'Motor', align: 'left', w: 'minmax(110px,1.5fr)' }, { label: 'Clasificó', bar: true }, { label: 'Corregidas' }, { label: '%', heat: true }, { label: 'Cadenas' }],
+        bars(ctx, { id: 'mon-days', size: 'md', title: 'Lo que clasificó el motor y lo que se corrigió', sub: 'Compras con tarjeta que llegaron con categoría y, el día en que pasó, las que la gente corrigió.', keys: days, series: [{ label: 'Clasificó el motor', c: COL.blue, get: (d) => autoDay.get(d) || 0 }, { label: 'Corregidas', c: COL.a, over: true, get: (d) => corrDay.get(d) || 0 }] }),
+        table({ id: 'mon-engines', size: 'md', title: 'Por motor', sub: 'Cuánto clasifica cada motor y cuánto se le corrige.', cols: [{ label: 'Motor', align: 'left', w: 'minmax(110px,1.5fr)' }, { label: 'Clasificó', bar: true }, { label: 'Corregidas' }, { label: '% corregidas', heat: 'bad' }, { label: 'Cadenas' }],
           rows: engines.map(([e, x]) => [{ v: lab('engine', e), fw: 500 }, nc(x.auto), N(x.corr), pctCell(x.auto ? (x.corr / x.auto) * 100 : null, 10), N(x.chains.size)]) }),
       ].concat(chainCards).concat([
         table({ id: 'mon-pairs', wide: true, show: 8, minW: '760px', title: 'De qué categoría a cuál', sub: 'Las correcciones agrupadas por motor y cambio. Si un mismo cambio se repite en varias cadenas, el problema es del motor o de la categoría, no del comercio.', cols: [{ label: 'Motor', align: 'left', w: 'minmax(110px,1.1fr)' }, { label: 'De → a', align: 'left', w: 'minmax(170px,1.6fr)' }, { label: 'Movs.', bar: true }, { label: 'Personas' }, { label: 'Cadenas', align: 'left', w: 'minmax(200px,2.2fr)' }],
@@ -1395,12 +1430,12 @@ function build(id, ctx) {
       ],
       cards: [
         gauge({ id: 'm-auto', tone: 'green', title: 'Compras con tarjeta que llegan clasificadas', value: pct(auto, came), caption: 'sin contar Yape, Plin ni transferencias', rows: [{ label: lab('msrcs', 'auto'), value: N(auto), c: COL.gold }, { label: lab('msrcs', 'arrived'), value: N(arr), c: '#fff' }, { label: 'Corregidas después', value: N(corr), c: 'var(--c-orange)' }] }),
-        bars(ctx, { id: 'merchant-src', size: 'lg', title: 'Compras con tarjeta por día', sub: 'Las que llegaron con categoría o sin ella, y lo que después se clasificó o cambió a mano.', keys: days, series: [{ label: lab('msrcs', 'auto'), c: COL.blue, get: src(md, 'auto') }, { label: lab('msrcs', 'arrived'), c: COL.mute, get: src(md, 'arrived') }, { label: lab('msrcs', 'manual'), c: COL.ink, get: src(md, 'manual') }, { label: lab('msrcs', 'reclassified'), c: COL.a, get: src(md, 'reclassified') }] }),
+        bars(ctx, { id: 'merchant-src', size: 'lg', title: 'Compras con tarjeta por día', sub: 'Las que llegaron con categoría o sin ella, y encima, como marca, lo que después se clasificó o cambió a mano.', keys: days, series: [{ label: lab('msrcs', 'auto'), c: COL.blue, get: src(md, 'auto') }, { label: lab('msrcs', 'arrived'), c: COL.mute, get: src(md, 'arrived') }, { label: lab('msrcs', 'manual'), c: COL.ink, over: true, get: src(md, 'manual') }, { label: lab('msrcs', 'reclassified'), c: COL.a, over: true, get: src(md, 'reclassified') }] }),
         table({ id: 'merchant-rank', wide: true, show: 8, title: 'Comercios (tarjeta)', sub: '«Solos»: llegaron con categoría. «Precisión»: de lo que se clasificó solo, cuánto no se corrigió después.', meta: '30 días', cols: [{ label: 'Comercio', align: 'left', w: 'minmax(130px,1.8fr)' }, { label: 'Llegaron', bar: true }, { label: 'Solos' }, { label: '% solos', heat: true }, { label: 'Sin categoría' }, { label: 'A mano' }, { label: 'Reclasificados' }, { label: 'Precisión' }], minW: '700px', rows: rk.map((x) => [{ v: mlab(x.merchant), fw: 500 }, nc(x.arrived), N(x.auto), pctLow(ok(x.pct_auto) ? +x.pct_auto : null, -1), N(x.arrived_unclassified), N(x.manual_from_pending), num(x.reclassified) ? { v: N(x.reclassified), color: 'var(--warn)' } : N(x.reclassified), pctLow(ok(x.pct_auto_kept) ? +x.pct_auto_kept : null, 90)]) }),
-        table({ id: 'merchant-reclass', title: 'Los más reclasificados', sub: 'Compras con tarjeta: de qué categoría a cuál y quién había puesto la primera.', meta: '30 días', cols: [{ label: 'Comercio', align: 'left', w: 'minmax(110px,1.4fr)' }, { label: 'De → a', align: 'left', w: 'minmax(140px,1.8fr)' }, { label: 'La puso', align: 'left', w: 'minmax(90px,1.1fr)' }, { label: 'Movs.', bar: true }, { label: 'Días' }], minW: '520px', rows: rc.map((x) => [{ v: mlab(x.merchant), fw: 500 }, { v: clab(x.from_category) + ' → ' + clab(x.to_category) }, { v: lab('engine', x.replaced), color: x.replaced === 'usuario' ? 'var(--text2)' : 'var(--warn)' }, nc(x.movements), N(x.days)]) }),
+        table({ id: 'merchant-reclass', title: 'Los más reclasificados', sub: 'Compras con tarjeta: de qué categoría a cuál y quién había puesto la primera.', meta: '30 días', cols: [{ label: 'Comercio', align: 'left', w: 'minmax(110px,1.4fr)' }, { label: 'De → a', align: 'left', w: 'minmax(140px,1.8fr)' }, { label: 'La puso', align: 'left', w: 'minmax(104px,1.2fr)' }, { label: 'Movs.', bar: true, w: 'minmax(50px,.6fr)' }, { label: 'Días', w: 'minmax(38px,.4fr)' }], wide: true, rows: rc.map((x) => [{ v: mlab(x.merchant), fw: 500 }, { v: clab(x.from_category) + ' → ' + clab(x.to_category) }, { v: lab('engine', x.replaced), color: x.replaced === 'usuario' ? 'var(--text2)' : 'var(--warn)' }, nc(x.movements), N(x.days)]) }),
         rank({ id: 'merchant-auto', title: 'Los que se clasifican solos', sub: 'Con el motor y la categoría que les tocó.', meta: '30 días', c: COL.green, items: (D.analytics_merchant_auto_30d || []).filter((x) => !isP(x.merchant)).map((x) => ({ label: mlab(x.merchant), value: num(x.movements), note: lab('engine', x.engine) + ' · ' + clab(x.category) })) }),
         table({ id: 'merchant-unclassified', wide: true, tone: 'dark', title: 'Comercios que llegan sin categoría', sub: 'Y la que la gente termina poniéndoles: candidatos a palabra clave o regla de fábrica.', meta: '30 días', cols: [{ label: 'Comercio', align: 'left', w: 'minmax(130px,1.6fr)' }, { label: 'Sin categoría', bar: true }, { label: 'Clasificados a mano' }, { label: 'Categoría que eligen', align: 'left', w: 'minmax(130px,1.6fr)' }, { label: 'Veces' }], minW: '560px', rows: un.map((x) => [{ v: mlab(x.merchant), fw: 500 }, nc(x.arrived), N(x.classified_by_hand), { v: clab(x.top_category) }, N(x.top_category_movements)]) }),
-        bars(ctx, { id: 'digital-src', title: 'Canales digitales por día', sub: 'Yape, Plin y transferencias a personas. Pueden ser para cualquier cosa, así que no se miden en la clasificación automática.', keys: days, series: [{ label: 'Llegaron', c: COL.mute, get: perDay(dIn, (x) => x.movements) }, { label: lab('msrcs', 'manual'), c: COL.ink, get: src(dg, 'manual') }] }),
+        bars(ctx, { id: 'digital-src', title: 'Canales digitales por día', sub: 'Yape, Plin y transferencias a personas. Pueden ser para cualquier cosa, así que no se miden en la clasificación automática.', keys: days, series: [{ label: 'Llegaron', c: COL.mute, get: perDay(dIn, (x) => x.movements) }, { label: lab('msrcs', 'manual'), c: COL.ink, over: true, get: src(dg, 'manual') }] }),
         table({ id: 'digital-chan', title: 'Canales digitales', sub: 'Cuánto llega por cada canal y qué categoría le pone la gente.', meta: '30 días', cols: [{ label: 'Canal', align: 'left', w: 'minmax(120px,1.4fr)' }, { label: 'Llegaron', bar: true }, { label: 'A mano' }, { label: 'Categoría que eligen', align: 'left', w: 'minmax(120px,1.4fr)' }], minW: '480px', rows: dun.map((x) => [{ v: mlab(x.merchant), fw: 500 }, nc(x.arrived), N(x.classified_by_hand), { v: clab(x.top_category) }]) }),
         rank({ id: 'digital-cat', title: 'Para qué usan Yape y Plin', sub: 'Las categorías que la gente les pone a mano, en el rango elegido.', c: COL.blue, items: [...dcat.entries()].sort((a, b) => b[1] - a[1]).map(([k, v]) => ({ label: clab(k), value: v })) }),
       ],
@@ -1444,15 +1479,15 @@ function build(id, ctx) {
       kpis: [
         kpi('Vieron el paywall', N(sh), '30 días'),
         kpi('Iniciaron la prueba', N(tr), '30 días'),
-        kpi('Conversión', sh ? P(Math.round((tr / sh) * 1000) / 10) : '—', 'paywall → prueba'),
-        kpi('Pro sin usar nada Pro', N(eng.not_using_pro_features), ok(eng.pro_installs) ? 'de ' + N(eng.pro_installs) + ' Pro' : '—', num(eng.not_using_pro_features) ? 'var(--warn)' : null),
+        kpi('Conversión', sh ? P(Math.round((tr / sh) * 1000) / 10) : '—', 'paywall → prueba, 30 días'),
+        kpi('Pro sin usar nada Pro', N(eng.not_using_pro_features), ok(eng.pro_installs) ? 'de ' + N(eng.pro_installs) + ' Pro, 30 días' : '—', num(eng.not_using_pro_features) ? 'var(--warn)' : null),
         kpi('Funciones Pro por persona', N(eng.avg_features), 'promedio, 30 días'),
       ],
       cards: [
         gauge({ id: 'conv-g', title: 'Paywall → prueba', value: sh ? (tr / sh) * 100 : null, caption: 'de quienes vieron el paywall lo probaron', rows: [{ label: 'Vieron el paywall', value: N(sh), c: '#fff' }, { label: 'Iniciaron la prueba', value: N(tr), c: COL.gold }] }),
         bars(ctx, { id: 'paywall-day', size: 'lg', title: 'Paywall por día', sub: 'Veces mostrado y pruebas iniciadas.', keys: days, tipFn: (d) => fd(d) + ' · ' + N(shown(d)) + ' mostrado · ' + N(trials(d)) + ' pruebas', series: [{ label: 'Mostrado sin prueba', c: COL.ink, get: (d) => Math.max(0, shown(d) - trials(d)) }, { label: 'Pruebas', c: COL.a, get: trials }] }),
-        tiles({ id: 'paywall', wide: true, title: 'Qué función vende', sub: 'Personas que vieron el paywall por cada función y cuántas probaron. En naranja, la que mejor convierte.', meta: '30 días',
-          items: pw.map((x) => ({ kicker: N(x.installs_shown) + ' vieron', title: lab('pro', x.feature), sub: N(x.installs_trial) + ' probaron', value: P(x.pct_conversion), foot: 'conversión a prueba', tone: best > 0 && num(x.pct_conversion) === best ? 'orange' : 'dark' })),
+        tiles({ id: 'paywall', wide: true, title: 'Qué función vende', sub: 'Personas que vieron el paywall por cada función y cuántas probaron. En azul, la que mejor convierte.', meta: '30 días',
+          items: pw.map((x) => ({ kicker: N(x.installs_shown) + ' vieron', title: lab('pro', x.feature), sub: N(x.installs_trial) + ' probaron', value: P(x.pct_conversion), foot: 'conversión a prueba', tone: best > 0 && num(x.pct_conversion) === best ? 'blue' : 'dark' })),
           detail: table({ id: 'paywall-d', show: Infinity, cols: [{ label: 'Función', align: 'left', w: 'minmax(96px,1.4fr)' }, { label: 'Vieron', bar: true }, { label: 'Probaron' }, { label: 'Conversión', heat: true }], rows: pw.map((x) => [{ v: lab('pro', x.feature), fw: 500 }, nc(x.installs_shown), N(x.installs_trial), pctCell(x.pct_conversion)]) }) }),
         rank({ id: 'prouse', title: 'Uso de funciones Pro', sub: 'Una vez al día por función, sólo siendo Pro. En personas·día.', c: COL.gold, items: items(group(inR(D.analytics_pro_feature_usage_daily, st), (x) => x.feature, (x) => x.installs), 'pro') }),
         mix({ id: 'themes', title: 'Temas elegidos', sub: 'Personas que eligieron cada tema.', meta: '30 días', bigSub: 'personas', items: (D.analytics_themes_30d || []).map((x) => ({ label: x.theme, value: num(x.installs), note: N(x.changes) + ' cambios' })) }),
@@ -1475,8 +1510,8 @@ function build(id, ctx) {
     const erg = new Map(); er.forEach((x) => { const k = x.domain + ' · ' + x.code; const a = erg.get(k) || { e: 0, i: 0 }; a.e += num(x.errors); a.i += num(x.installs); erg.set(k, a); });
     return {
       kpis: [
-        kpi('Arranque p50', MS(lp.length ? wavg(lp, 'p50_ms', 'launches') : null), 'toque → primer dibujo'),
-        kpi('Arranque p90', MS(lp.length ? wavg(lp, 'p90_ms', 'launches') : null), 'ponderado por arranques'),
+        kpi('Arranque p50', MS(lp.length ? wavg(lp, 'p50_ms', 'launches') : null), 'toque → primer dibujo', null, lp.length ? wavg(lp, 'p50_ms', 'launches') : null),
+        kpi('Arranque p90', MS(lp.length ? wavg(lp, 'p90_ms', 'launches') : null), 'ponderado por arranques', null, lp.length ? wavg(lp, 'p90_ms', 'launches') : null),
         kpi('Crashes', N(crashes), 'MetricKit', crashes ? 'var(--neg)' : null),
         kpi('Cuelgues', N(hangs), 'MetricKit + hilo principal ≥ 2 s', hangs ? 'var(--warn)' : null),
         kpi('Errores', N(sum(er, 'errors')), 'como mucho uno cada 10 min'),

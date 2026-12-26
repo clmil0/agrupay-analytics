@@ -123,13 +123,7 @@
 
     set(p) { Object.assign(this.s, p); this.render(); }
     saveUI() { try { localStorage.setItem(LS, JSON.stringify({ tab: this.s.tab })); } catch (e) {} }
-    toast(t) {
-      clearTimeout(this._tt);
-      let el = document.querySelector('.lx-toast');
-      if (!el) { el = document.createElement('div'); el.className = 'lx-toast'; el.setAttribute('role', 'status'); document.body.appendChild(el); }
-      el.textContent = t;
-      this._tt = setTimeout(() => el.remove(), 2600);
-    }
+    toast(t) { UI.toast(t, { err: /^No se pudo/.test(t) }); }
     token() { return this.app.token(); }
 
     async load() {
@@ -351,13 +345,14 @@
     }
 
     // ── Dibujo ──
-    render() {
+    render() { UI.draw(this.el, () => this.draw()); }
+    draw() {
       const S = this.s;
       const focus = document.activeElement && this.el.contains(document.activeElement) ? document.activeElement.id : null;
       if (!this.d) { this.el.innerHTML = '<div class="notice">Cargando lectores…</div>'; return; }
       const open = this.openInbox().length;
       this.el.innerHTML = `
-        <div class="lx-tabs"><div class="seg" role="tablist">${TABS.map(([v, l]) => `<button role="tab" aria-selected="${S.tab === v}" class="${S.tab === v ? 'on' : ''}" data-la="tab" data-v="${v}">${l}${v === 'bandeja' && open ? ' · ' + open : ''}</button>`).join('')}</div>${S.mode === 'loading' ? '<span class="lx-meta">Actualizando…</span>' : ''}</div>
+        <div class="lx-tabs"><div class="seg" role="group" aria-label="Vista de Lectores" data-mark="lx-tab">${TABS.map(([v, l]) => `<button aria-pressed="${S.tab === v}" class="${S.tab === v ? 'on' : ''}" data-la="tab" data-v="${v}">${S.tab === v ? '<i class="pill-on"></i>' : ''}<span>${l}${v === 'bandeja' && open ? ' · ' + open : ''}</span></button>`).join('')}</div>${S.mode === 'loading' ? '<span class="lx-meta">Actualizando…</span>' : ''}</div>
         ${S.notice ? `<div class="notice">${e_(S.notice)}</div>` : ''}
         ${S.mode === 'demo' && !S.notice ? '<div class="notice">Datos de ejemplo (la tabla del equipo). Lo que cambies aquí no se guarda.</div>' : ''}
         ${this.kpis()}
@@ -417,7 +412,7 @@
       rows.sort((x, y) => (x.b ? 1 : 0) - (y.b ? 1 : 0) || order[x.rs.k] - order[y.rs.k] || (+(y.a || {}).inserted_30d || 0) - (+(x.a || {}).inserted_30d || 0));
       const cnt = (k) => rows.filter((r) => r.rs.k === k).length;
       const miss = this.d.inbox.filter((i) => i.kind === 'new_bank' && i.status === 'new' && i.source !== 'activity');
-      const pct = (a) => (a && +a.emails_30d ? ((a.missing_30d / a.emails_30d) * 100).toFixed(1).replace('.', ',') + ' %' : '—');
+      const pct = (a) => (a && +a.emails_30d ? ((a.missing_30d / a.emails_30d) * 100).toFixed(1) + ' %' : '—');
       const row = ({ b, a, rs }) => `<tr>
         <th><span class="lx-cellbtn lx-rowlabel">${e_(b ? b.name : a.bank)}</span></th>
         <td><span class="lx-cellbtn"><span class="lx-state"><span class="dot" style="background:${rs.c}"></span>${rs.l}</span></span></td>
@@ -464,7 +459,7 @@
       return `<section class="card lx-card">
         <div class="lx-card-head"><div><h2>Plantillas y bancos no contemplados</h2><p>Entran solas cada hora: cuando un banco pasa del 5 % «sin monto», cuando la app lee un banco que no está en la matriz o cuando no entiende un correo con pinta de banco. Cada caso nuevo avisa por correo hasta que alguien lo toma.</p></div>
           <div class="lx-actions"><button class="lx-btn" data-la="detect"${this.s.busy ? ' disabled' : ''}>${ic('search', 15)} Buscar ahora</button><button class="lx-btn primary" data-la="new-item">${ic('plus', 15)} Anotar a mano</button></div></div>
-        <div class="lx-card-head" style="padding-top:0"><div class="seg">${[['open', 'Nuevas · ' + cnt((i) => i.status === 'new')], ['assigned', 'En curso · ' + cnt((i) => i.status === 'assigned')], ['closed', 'Cerradas · ' + cnt((i) => i.status === 'ignored' || i.status === 'resolved')]].map(([v, l]) => `<button class="${F === v ? 'on' : ''}" data-la="inboxF" data-v="${v}">${l}</button>`).join('')}</div></div>
+        <div class="lx-card-head" style="padding-top:0"><div class="seg" role="group" aria-label="Casos" data-mark="lx-box">${[['open', 'Nuevas · ' + cnt((i) => i.status === 'new')], ['assigned', 'En curso · ' + cnt((i) => i.status === 'assigned')], ['closed', 'Cerradas · ' + cnt((i) => i.status === 'ignored' || i.status === 'resolved')]].map(([v, l]) => `<button class="${F === v ? 'on' : ''}" aria-pressed="${F === v}" data-la="inboxF" data-v="${v}">${F === v ? '<i class="pill-on"></i>' : ''}<span>${l}</span></button>`).join('')}</div></div>
         <div class="lx-list">${list.length ? list.map(item).join('') : `<div class="lx-empty">${F === 'open' ? 'Nada por revisar.' : 'Nada en esta lista.'}</div>`}</div>
         <div class="lx-foot"><ol class="lx-steps">
           <li><b>Cambió el formato:</b> ubicar el correo nuevo del banco (Gmail de prueba o un tester), <b>Asignar</b> a su banco y tipo (la celda queda pendiente) y pasarlo a quien mantiene el lector. Plazo: 1 día hábil.</li>
@@ -488,13 +483,13 @@
       const D = this.s.dlg, busy = this.s.busy;
       const err = D.err ? `<div class="lx-err">${e_(D.err)}</div>` : '';
       const btns = (save, extra) => `<div class="lx-dialog-actions">${extra || '<span></span>'}<div><button class="lx-btn" data-la="close">Cancelar</button><button class="lx-btn primary" data-la="${save}"${busy ? ' disabled' : ''}>${busy ? 'Guardando…' : 'Guardar'}</button></div></div>`;
-      const wrap = (h) => `<div class="lx-overlay"><div class="lx-dialog" role="dialog" aria-modal="true">${h}</div></div>`;
+      const wrap = (h) => `<div class="lx-overlay${this._dlgOpen ? '' : ' anim-in'}"><div class="lx-dialog" role="dialog" aria-modal="true" aria-label="${(/<h3>(.*?)<\/h3>/.exec(h) || [])[1] || 'Editar'}">${h}</div></div>`;
       const opt = (list, cur, v, l, ph) => `<option value="">${ph}</option>` + list.map((x) => `<option value="${e_(x[v])}"${x[v] === cur ? ' selected' : ''}>${e_(x[l])}</option>`).join('');
       if (D.kind === 'cell') {
         const c = this.cell(D.b, D.t), r = (k, f) => (D[k] != null ? D[k] : f || '');
         const ta = this.tActOf(D.b, D.t);
         return wrap(`<h3>${e_(this.bankName(D.b))} · ${e_(this.typeLabel(D.t))}</h3>
-          <div class="lx-status">${Object.entries(ST).map(([k, s]) => `<button class="${D.status === k ? 'on' : ''}" data-la="pick" data-v="${k}" title="${e_(s.long)}">${s.ic()} ${s.label}</button>`).join('')}</div>
+          <div class="lx-status">${Object.entries(ST).map(([k, s]) => `<button class="${D.status === k ? 'on' : ''}" aria-pressed="${D.status === k}" data-la="pick" data-v="${k}" title="${e_(s.long)}">${s.ic()} ${s.label}</button>`).join('')}</div>
           <label class="lx-field">Nota corta (sale entre paréntesis en la celda)<input id="f_note" maxlength="60" value="${e_(r('f_note', c.note))}" placeholder="Plin, sólo soles"></label>
           <label class="lx-field">Detalle (sale como nota al pie numerada)<textarea id="f_detail" maxlength="600" placeholder="Qué pasa, ejemplo del asunto, enlace al PR…">${e_(r('f_detail', c.detail))}</textarea></label>
           <div class="lx-row2"><label class="lx-field">${D.status === 'pending' ? 'Pendiente desde' : 'Fecha'}<input id="f_since" type="date" value="${e_(r('f_since', c.since || (D.status === 'pending' ? today() : '')))}"></label>

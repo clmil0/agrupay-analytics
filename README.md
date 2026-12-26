@@ -11,7 +11,9 @@ de un administrador. Sin sesión muestra datos de ejemplo con la misma forma.
 
 | Archivo | Qué hace |
 |---|---|
-| `index.html`, `styles.css` | Página y estilos (claro/oscuro, responsive). |
+| `index.html`, `styles.css` | Página y estilos (tema claro y oscuro, responsive). |
+| `js/theme.js` | Tema Claro / Sistema / Oscuro: se aplica antes de dibujar y se guarda en el navegador. |
+| `js/ui.js` | Piezas de interfaz compartidas: conservar foco y desplazamiento, avisos flotantes y animaciones. |
 | `js/panel.js` | Datos de ejemplo, lectura de Supabase y armado de cada sección. |
 | `js/app.js` | Estado, sesión de Google y dibujo en el DOM (escritorio ≥ 900 px; debajo, app de iPhone con pestañas). |
 | `sql/altanto_analytics_v22_testers.sql` | Testers, audiencia y las vistas por persona de Hipótesis y Testers. |
@@ -81,17 +83,35 @@ que esté en `analytics_admins`. Nunca pongas aquí la `service_role`.
 - **Audiencia** (Todos · Testers · No testers): el panel manda el encabezado `x-audience` y
   `analytics_ev`, de la que salen todas las vistas, se queda sólo con esa audiencia. Así cada sección
   se puede ver por separado.
-- **Rango**: Hoy, 7, 30 o 90 días, o desde y hasta exactos dentro de los 90 días cargados. Las flechas
-  mueven el rango entero hacia atrás o adelante.
-- **Personas**: «Elegir personas» filtra todas las secciones por una o varias instalaciones, buscadas por
+- **Rango**: Hoy, 7, 30 o 90 días o, en el botón de fechas, atajos (Ayer, Semana pasada, Este mes…) y
+  desde y hasta exactos dentro de los 90 días cargados. Las flechas mueven el rango entero hacia atrás o
+  adelante. Hipótesis usa una sola fecha de corte.
+- **Personas**: el botón «Personas» filtra todas las secciones por una o varias instalaciones, buscadas por
   ID, correo, alias o user persona (se puede pegar una lista). Manda sobre Testers / No testers.
 - **Menú**: en computadora, un menú lateral con las secciones agrupadas (se achica a sólo íconos con
-  «Achicar menú»; en pantallas medianas empieza achicado) y un buscador de secciones con Ctrl K. En el
-  celular, las secciones agrupadas están en «Más».
+  «Achicar menú»; en pantallas medianas empieza achicado) y un buscador (Ctrl K o ⌘ K) de secciones, métricas de la guía,
+  personas y acciones. En el celular, el buscador y las secciones agrupadas están en «Más».
 - **Hipótesis**: cada una contra su meta, con el desglose por user persona, género, edad o iPhone, el
   detalle persona por persona, su avance día a día y un mapa de las sesiones de cada tester del día 1
   al 14. Se miden al último día del rango; quien no llegó a su día 14 cuenta como «en curso». Las
   metas y definiciones están en `HYP`, en `js/panel.js`.
+
+## Interfaz: tema, filtros y gráficos
+
+- **Tema**: Claro, Sistema u Oscuro, arriba a la derecha (en el celular, en Cuenta). `js/theme.js` pone
+  `data-theme` en `<html>`; los colores de cada tema son los tokens de `:root` y `:root[data-theme="dark"]`
+  en `styles.css`. Un color nuevo va como token en los dos, nunca con `prefers-color-scheme`: esa regla
+  sigue al equipo y no a lo elegido. Los textos deben pasar 4,5:1 sobre `--bg`, `--card` y `--sel`.
+- **La vista en la dirección**: sección, rango, audiencia, grupo y desglose (`?s=calidad&r=7&aud=testers`).
+  «Copiar enlace» la comparte; las personas elegidas no van, porque son datos personales.
+- **Contra el período anterior**: los KPI que suman o promedian el rango muestran cuánto cambiaron contra los
+  mismos días anteriores (sin contar hoy, que va incompleto). Cuáles y si subir es bueno o malo: `CMP`, en
+  `js/panel.js`. No sale si el período anterior no está cargado entero (rangos de más de 45 días).
+- **Gráficos**: una serie que ya está contada dentro de otra lleva `over: true` y se dibuja como marca, sin
+  sumar a la barra ni al total. En las tablas, `heat: 'bad'` tiñe de naranja (más es peor) y `heat: true`, de azul.
+- **Tablas**: el detalle de cada una se ordena, se busca, se copia y se baja en CSV.
+- **Animaciones**: la entrada completa sólo corre al cambiar de sección; con otro filtro, los números y las
+  barras van del valor anterior al nuevo. Con «Reducir movimiento» del equipo no se anima nada.
 
 ## Rendimiento (v26)
 
@@ -118,7 +138,7 @@ Antes, cada visita pedía ~58 vistas y cada una recorría todos los eventos desd
   sección) dice de dónde salen los números (caché incremental, lo guardado en el navegador, en vivo
   por personas elegidas o datos de ejemplo), cuándo revisó Supabase por última vez, cuándo llegó el
   último evento, qué procesó la última pasada y si falló alguna actualización automática en 24 h.
-- **Espacio en la base**: tarjeta al final del Resumen con el tamaño día por día
+- **Espacio en la base**: en la franja del Resumen y, completo, en una tarjeta de Sistema con el tamaño día por día
   (`analytics_db_size_daily`, lo anota `analytics_refresh()`), el ritmo al que crece y el mes en que
   se llenaría. Medirlo cuesta milisegundos. El límite está en `analytics_cache_state.db_limit_bytes`
   (500 MB, plan Free); al pasar a Pro: `update analytics_cache_state set db_limit_bytes = 8 * 1024^3;`.
