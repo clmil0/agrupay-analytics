@@ -72,7 +72,15 @@ Un caso **Resuelto** que vuelve a aparecer en los eventos pasa solo a **Nuevo**.
 - En el panel, *Motor de correo › Salud de los lectores por banco*: ningún banco en naranja.
 
 ## 6. Lo que falta para que el control diga *qué* correo falla
-La app debe mandar (ver cabecera de `sql/altanto_lectores_v26.sql`):
-- `props.movement_type` en `email_parse` (id de `reader_movement_types`): la matriz se marca sola y «sin monto» se ve por tipo.
-- El evento `parser_miss` con `sender_domain`, `subject` enmascarado (números → `#`, montos → `$`), `fingerprint` y `reason`.
-Hasta entonces, «Cambió el formato» dice **qué banco** falla, pero no **qué correo**.
+El panel ya está listo (`sql/altanto_lectores_v32_tipos.sql`, aplicado): en cuanto la app mande
+`props.movement_type` en `email_parse` (id de `reader_movement_types`: `debito`, `credito`, `dolares`,
+`yape_enviado`, `yape_recibido`, `transf_soles`, `transf_dolares`, `retiro_cajero`, `retiro_sin_tarjeta`,
+`servicios`, `debito_auto`, `qr`, `devolucion`), sin tocar nada:
+- *Motor de correo › Lecturas por tipo de operación* muestra leídos y «sin monto» por tipo y banco × tipo.
+- La matriz de Lectores marca sola «la app lo lee» y pasa a «se lee» las celdas «sin probar».
+- «Cambió el formato» sale también por banco × tipo, con el tipo ya puesto en el caso.
+- Si la app manda un id que la matriz no tiene, aparece un caso «La app manda el tipo «…»»:
+  agregar el tipo con ese id en la Matriz o pedir corregirlo en la app.
+
+Falta además, en la app, el evento `parser_miss` con `sender_domain`, `subject` enmascarado
+(números → `#`, montos → `$`), `fingerprint` y `reason` (ver cabecera de `sql/altanto_lectores_v26.sql`).

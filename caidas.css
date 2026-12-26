@@ -1,0 +1,114 @@
+/* Sección «Caídas de banco» del panel (js/caidas.js). Usa los tokens de styles.css
+   y las piezas de lectores.css (lx-card, lx-btn, lx-dialog…); lo propio va con «cx-». */
+.cx{display:flex;flex-direction:column;gap:20px;min-width:0;}
+.cx code{font-family:var(--lx-mono);font-size:.92em;background:var(--sel);border-radius:5px;padding:1px 5px;}
+.cx .dot{width:8px;height:8px;border-radius:50%;flex-shrink:0;display:inline-block;}
+.cx-win{display:inline-flex;align-items:center;gap:8px;margin-left:auto;white-space:nowrap;font-variant-numeric:tabular-nums;}
+.cx-alert{border-color:var(--accent);}
+.cx-alert b{font-weight:600;}
+.cx-mute{color:var(--text2);}
+.cx-strong{color:var(--text);font-weight:600;font-variant-numeric:tabular-nums;}
+.cx-kicker{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--text3);}
+.cx-foot{font-size:12px;color:var(--text3);text-wrap:pretty;}
+
+/* Abiertas */
+.cx-open{display:flex;flex-wrap:wrap;gap:12px 18px;padding:16px 22px;border-top:1px solid var(--sep);align-items:center;}
+.cx-open-main{display:flex;flex-direction:column;gap:7px;min-width:0;flex:1 1 420px;}
+.cx-open-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+.cx-open-top b{font-weight:600;font-size:16px;}
+.cx-chip{font-size:11.5px;font-weight:600;border-radius:999px;padding:3px 9px;white-space:nowrap;}
+.cx-chip.down{background:color-mix(in srgb,var(--lx-bad) 16%,transparent);color:var(--lx-bad);}
+.cx-chip.delayed{background:color-mix(in srgb,var(--lx-warn) 20%,transparent);color:var(--warn);}
+.cx-chip.soon{border:1px solid var(--accent);color:var(--accent);}
+.cx-open-line{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;font-size:13.5px;color:var(--text2);font-variant-numeric:tabular-nums;}
+.cx-open-line>span{white-space:nowrap;}
+.cx-open-line b{color:var(--text);font-weight:600;}
+.cx-bar{position:relative;height:6px;border-radius:999px;background:var(--track);overflow:hidden;flex:1 1 120px;max-width:320px;}
+.cx-bar i{position:absolute;left:0;top:0;bottom:0;border-radius:999px;background:var(--c-ink);}
+.cx-open-act{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;flex:0 1 auto;margin-left:auto;}
+
+/* Anunciar + último correo */
+.cx-row{display:flex;flex-wrap:wrap;gap:18px;align-items:flex-start;}
+.cx-form{flex:7 1 480px;}
+.cx-banks{flex:5 1 360px;}
+.cx-form-body{display:flex;flex-direction:column;gap:18px;padding:4px 22px 22px;}
+.cx-chips{display:flex;gap:6px;flex-wrap:wrap;}
+.cx-bchip{display:inline-flex;align-items:center;gap:7px;padding:8px 14px;border-radius:999px;border:1px solid var(--sep2);font-size:14px;color:var(--text);font-weight:500;}
+.cx-bchip:hover{background:var(--sel);}
+.cx-bchip.on{background:var(--c-ink);color:var(--bg);border-color:transparent;}
+.cx-bchip:disabled{opacity:.45;cursor:default;background:none;}
+.cx-bchip small{font-size:11px;color:var(--text3);font-weight:400;}
+.cx-hint{font-size:12px;color:var(--text3);}
+.cx-seg{display:flex;width:100%;box-sizing:border-box;}
+.cx-seg button{flex:1;white-space:nowrap;}
+.cx-between{display:flex;justify-content:space-between;gap:12px;}
+.cx-range{width:100%;accent-color:var(--accent);margin:0;}
+.cx-sqlbox{display:flex;flex-direction:column;gap:6px;}
+.cx .cx-sql,.cx-dialog .cx-sql{display:block;font-family:var(--lx-mono);font-size:12.5px;background:var(--sel);border-radius:10px;padding:10px 12px;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--text);}
+.cx-dialog .cx-sql{font-size:12px;color:var(--text2);}
+.cx-submit{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;border-top:1px solid var(--sep);padding-top:16px;}
+.cx-submit .lx-meta{max-width:360px;text-wrap:pretty;}
+.lx-btn.cx-big{height:44px;padding:0 22px;font-size:14px;}
+.lx-btn.cx-sm{height:30px;padding:0 12px;font-size:12.5px;}
+.lx-btn.cx-hot{background:var(--accent);color:#fff;}
+.lx-btn.cx-danger{background:var(--neg);color:#fff;}
+.lx-btn.cx-hot:hover,.lx-btn.cx-danger:hover{opacity:.88;}
+
+.cx-bank{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:12px;align-items:center;padding:11px 22px;border-top:1px solid var(--sep);font-size:14px;font-variant-numeric:tabular-nums;}
+.cx-bank-name{display:flex;align-items:center;gap:10px;min-width:0;}
+.cx-bank-name b,.cx-bank-when b{font-weight:500;}
+.cx-tag{font-size:11px;font-weight:600;color:var(--lx-bad);border:1px solid var(--lx-bad);border-radius:999px;padding:1px 7px;}
+.cx-bank-when{display:flex;flex-direction:column;align-items:flex-end;}
+.cx-bank-when small{font-size:12px;}
+.lx-btn.cx-use{height:32px;padding:0 12px;font-size:12.5px;background:none;border:1px solid var(--sep2);}
+.lx-btn.cx-use:not(:disabled):hover{background:var(--c-ink);color:var(--bg);border-color:transparent;}
+.cx-diag{border-top:1px solid var(--sep);gap:6px;font-size:13px;color:var(--text2);text-wrap:pretty;}
+.cx-diag b{color:var(--text);font-weight:600;}
+
+/* Última semana */
+.cx-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch;}
+.cx-hist{min-width:860px;font-size:14px;font-variant-numeric:tabular-nums;}
+.cx-hrow{display:grid;grid-template-columns:1.2fr 1fr .8fr .9fr .9fr 1fr 1.2fr 1.3fr;gap:6px;padding:11px 22px;border-top:1px solid var(--sep);align-items:center;}
+.cx-hrow b{font-weight:500;}
+.cx-hhead{padding:8px 22px;color:var(--text3);font-size:12px;}
+
+/* Diálogos */
+.lx-dialog.cx-dialog{max-width:520px;gap:16px;padding:24px;}
+.cx-dlg-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;}
+.cx-dlg-head>div{display:flex;flex-direction:column;gap:4px;font-size:13px;}
+.cx-dlg-head h3{font-size:22px;letter-spacing:-.02em;}
+.cx-x{width:40px;height:40px;border-radius:50%;border:1px solid var(--sep2);display:grid;place-items:center;flex-shrink:0;}
+.cx-x:hover{background:var(--c-ink);color:var(--bg);border-color:transparent;}
+.cx-note{margin:0;font-size:14px;color:var(--text);text-wrap:pretty;}
+.cx-note.cx-mute{font-size:13px;color:var(--text2);}
+.cx-pick{display:flex;flex-direction:column;}
+.cx-opt{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:14px;align-items:center;width:100%;text-align:left;padding:11px 8px;border-top:1px solid var(--sep);border-radius:12px;font-size:14px;}
+.cx-opt:hover{background:var(--sel);}
+.cx-opt .cx-mute{font-size:13px;white-space:nowrap;font-variant-numeric:tabular-nums;}
+.cx-opt-main{display:flex;flex-direction:column;gap:2px;min-width:0;}
+.cx-opt-main b{font-weight:500;}
+.cx-opt-main span{font-size:13px;color:var(--text2);}
+.cx-box{width:22px;height:22px;border-radius:7px;border:1.5px solid var(--sep2);box-sizing:border-box;display:grid;place-items:center;}
+.cx-box.on{background:var(--accent);border-color:transparent;color:#fff;}
+.cx-dry{display:flex;flex-direction:column;gap:12px;font-size:13px;}
+.cx-total{display:flex;align-items:baseline;gap:10px;}
+.cx-total b{font-size:38px;font-weight:500;letter-spacing:-.03em;font-variant-numeric:tabular-nums;line-height:1;}
+.cx-total span{font-size:14px;color:var(--text2);}
+.cx-pushcard{background:var(--elev);border:1px solid var(--sep);border-radius:16px;padding:12px 14px;display:flex;flex-direction:column;gap:3px;font-size:14px;}
+.cx-pushcard b{font-weight:600;}
+.cx-warn{padding:10px 14px;border-radius:14px;border:1px solid var(--accent);text-wrap:pretty;}
+.cx-dlg-actions{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;}
+.cx-dlg-actions .lx-btn:not(.primary):not(.cx-hot):not(.cx-danger){background:none;border:1px solid var(--sep2);}
+
+@media (max-width:899px){
+  .cx-open,.cx-bank{padding-left:16px;padding-right:16px;}
+  .cx-form-body{padding:4px 16px 18px;}
+  .cx-hrow{padding-left:16px;padding-right:16px;}
+  .cx-win{margin-left:0;}
+  .cx-open-act{justify-content:flex-start;margin-left:0;}
+}
+@media (max-width:520px){.cx-form .lx-row2{grid-template-columns:1fr;}}
+
+/* Menú lateral del panel: cuántas caídas hay abiertas */
+.side-badge{margin-left:auto;font-size:11.5px;font-weight:600;min-width:20px;height:20px;padding:0 6px;box-sizing:border-box;border-radius:999px;background:var(--accent);color:#fff;display:grid;place-items:center;font-variant-numeric:tabular-nums;}
+.side-item:has(.side-badge) span:not(.side-badge){flex:1;text-align:left;}

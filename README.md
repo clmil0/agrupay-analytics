@@ -28,6 +28,8 @@ de un administrador. Sin sesión muestra datos de ejemplo con la misma forma.
 | `js/lectores.js`, `lectores.css` | Sección Lectores: cobertura por banco, bandeja de plantillas y bancos no contemplados, historial. |
 | `sql/altanto_lectores_v26.sql` | Tablas `reader_*` y `reader_detect()` de la sección Lectores. |
 | `sql/altanto_lectores_v30_control.sql` | `reader_detect()` cada hora con pg_cron y alertas por correo de casos nuevos en «Por revisar». |
+| `sql/altanto_lectores_v32_tipos.sql` | Lecturas por tipo de operación (`analytics_parser_types_daily`), «sin monto» por banco × tipo y aviso de tipos que la matriz no conoce. Se llena cuando la app mande `movement_type` en `email_parse`. |
+| `sql/altanto_caidas_v33.sql` | Caídas de banco: tabla `bank_outages`, funciones `outage_*` del panel (sólo administradores), `outage_active()` para la app y la cola de pushes `bank_outage_pushes`. Correr después de v26 de lectores. |
 | `PROCEDIMIENTO_LECTORES.md` | Qué hacer con cada plantilla o banco no contemplado, plazos y revisión semanal. |
 | `manifest.webmanifest`, `icons/` | Ícono del panel, de la pestaña del navegador y de «Añadir a inicio». |
 

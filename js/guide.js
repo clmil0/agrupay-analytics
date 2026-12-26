@@ -102,7 +102,7 @@ const GUIDE = {
   },
   correo: {
     intro: 'Cómo funciona la lectura automática de correos de los bancos.',
-    how: ['Si «sin monto» sube en un banco, ese banco cambió el formato de sus correos: hay que ajustar su lector.', 'Si suben los permisos revocados, la gente está desconectando el correo: revisa por qué.'],
+    how: ['Si «sin monto» sube en un banco, ese banco cambió el formato de sus correos: hay que ajustar su lector.', 'En «Lecturas por tipo de operación» se ve cuál de sus correos (consumo con crédito, Plin enviado, retiro…) es el que falla.', 'Si suben los permisos revocados, la gente está desconectando el correo: revisa por qué.'],
     terms: [
       { t: 'Correos reconocidos', d: 'Correos de banco que la app entendió y convirtió en movimiento.' },
       { t: 'Sin monto', d: 'Correos que parecían de un banco pero de los que no se pudo sacar el monto.' },
@@ -110,6 +110,7 @@ const GUIDE = {
       { t: 'Latencia p50', d: 'Minutos que pasan, en la mediana, entre que llega el correo y aparece el movimiento en la app.' },
       { t: 'Permisos revocados', d: 'Veces que Google o Microsoft dejaron de dar acceso al correo (la persona lo quitó o venció).' },
       { t: 'Lector', d: 'El código que entiende los correos de un banco en particular.' },
+      { t: 'Tipo de operación', d: 'Qué correo del banco se leyó: consumo con débito o crédito, en dólares, Yape o Plin enviado o recibido, transferencia, retiro, pago de servicios, débito automático, QR o devolución. Lo manda la app en cada lectura (movement_type); las versiones que todavía no lo mandan cuentan como «sin tipo».' },
     ],
   },
   pantallas: {
@@ -136,6 +137,18 @@ const GUIDE = {
       { t: 'Plantilla nueva', d: 'Un correo de un banco conocido que ningún lector entiende (evento parser_miss de la app).' },
       { t: 'Asignar', d: 'Ligar un caso a su banco y tipo de movimiento: la celda queda pendiente desde hoy con el asunto en su detalle.' },
       { t: 'Revisión automática', d: 'reader_detect() corre cada hora en Supabase y llena la bandeja; «Buscar ahora» la corre en el momento.' },
+    ],
+  },
+  caidas: {
+    intro: 'Qué hacer cuando un banco deja de mandar correos: avisar en la app, por push si hace falta, y cerrar cuando vuelve.',
+    how: ['Antes de anunciar, mira «Último correo por banco»: si varios bancos llevan más de 1 h sin correos a la vez, casi siempre es Gmail o el lector, no los bancos.', 'Anuncia desde la hora del último correo que llegó (botón «Usar»). El aviso al abrir la app suele bastar; manda push sólo si lleva más de 1 h.', 'Cuando vuelva, toca «Volvió». Si te equivocaste, «Me equivoqué» lo quita sin mostrar «ya volvió».'],
+    terms: [
+      { t: 'Aviso 1a / 1b', d: 'El aviso que ve al abrir la app quien usa el banco caído: 1a con un banco, 1b con varios.' },
+      { t: 'Aviso 1c', d: '«Ya volvió»: sale a quien vio el aviso de la caída cuando la cierras con «Volvió».' },
+      { t: 'Push 1d', d: 'Notificación aparte, de caída o de vuelta. Primero se hace un ensayo que no manda nada; sólo sale de 7:00 a 22:00 y una sola vez por caída.' },
+      { t: 'No llegan / Llegan tarde', d: 'Si el banco dejó de mandar correos o los manda con retraso. Cambia el texto del aviso.' },
+      { t: 'Vence sola', d: 'Si nadie la cierra, la caída deja de mostrarse a las horas elegidas (12 por defecto, 48 como máximo) y no sale «ya volvió».' },
+      { t: 'Push de vuelta', d: 'Sólo si se mandó el de caída, y hasta 6 h después de cerrarla.' },
     ],
   },
   clasificacion: {

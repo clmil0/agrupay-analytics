@@ -371,7 +371,7 @@ class App {
     else if (a === 'close') this.openDetail(null);
     else if (a === 'login') this.login();
     else if (a === 'logout') this.logout();
-    else if (a === 'reload') { this.setSheet(false); if (window.LX) window.LX.invalidate(); if (window.PX) window.PX.invalidate(); this.load(); }
+    else if (a === 'reload') { this.setSheet(false); if (window.LX) window.LX.invalidate(); if (window.PX) window.PX.invalidate(); if (window.CX) window.CX.invalidate(); this.load(); }
     else if (a === 'demo') { this.setState({ demoChosen: true }); this.saveUI({ demo: true }); }
     else if (a === 'sheet') this.setSheet(el.dataset.open === '1');
     else if (a === 'tipclear') this.clearTip(el.closest('[data-card]'));
@@ -677,7 +677,7 @@ class App {
     this.cards = new Map(built.cards.map((c) => [c.id, c]));
     const t = S.updatedAt ? S.updatedAt.toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit' }) : '';
     const status = loading ? { dot: 'var(--c-blue)', text: 'Cargando…' } : live ? { dot: S.syncing ? 'var(--c-blue)' : 'var(--pos)', text: S.email + (t ? ' · ' + t : '') + (S.syncing ? ' · actualizando…' : '') } : { dot: 'var(--c-orange)', text: 'Datos de ejemplo' };
-    const footer = sec.id === 'pantallas' ? 'Función analytics_screens de Supabase (sql/altanto_analytics_v31_pantallas.sql), en vivo y con el rango elegido. Audiencia: ' + (S.pick.length ? pickCount(S.pick.length) : lab('aud', S.aud)) + '. Hora de Lima; excluye el canal debug.' : sec.own ? 'Tablas reader_* de Supabase (sql/altanto_lectores_v26.sql). La revisión automática corre cada hora y avisa por correo de cada caso nuevo (v30). Qué hacer con cada caso: PROCEDIMIENTO_LECTORES.md.' : (live || loading ? (S.pick.length ? 'En vivo desde las vistas analytics_* de Supabase.' : 'Desde la caché de Supabase, que procesa los eventos nuevos cada 5 minutos y al tocar Actualizar.') : 'Datos de ejemplo con la misma forma que las vistas analytics_*. Entra con una cuenta de analytics_admins para ver los reales.') + ' Audiencia: ' + (S.pick.length ? pickCount(S.pick.length) : lab('aud', S.aud)) + '. Hora de Lima; excluye el canal debug.';
+    const footer = sec.id === 'caidas' ? 'Funciones outage_* de Supabase sobre la tabla bank_outages de la app. Hora de Lima.' : sec.id === 'pantallas' ? 'Función analytics_screens de Supabase (sql/altanto_analytics_v31_pantallas.sql), en vivo y con el rango elegido. Audiencia: ' + (S.pick.length ? pickCount(S.pick.length) : lab('aud', S.aud)) + '. Hora de Lima; excluye el canal debug.' : sec.own ? 'Tablas reader_* de Supabase (sql/altanto_lectores_v26.sql). La revisión automática corre cada hora y avisa por correo de cada caso nuevo (v30). Qué hacer con cada caso: PROCEDIMIENTO_LECTORES.md.' : (live || loading ? (S.pick.length ? 'En vivo desde las vistas analytics_* de Supabase.' : 'Desde la caché de Supabase, que procesa los eventos nuevos cada 5 minutos y al tocar Actualizar.') : 'Datos de ejemplo con la misma forma que las vistas analytics_*. Entra con una cuenta de analytics_admins para ver los reales.') + ' Audiencia: ' + (S.pick.length ? pickCount(S.pick.length) : lab('aud', S.aud)) + '. Hora de Lima; excluye el canal debug.';
     // Con los datos de ejemplo sólo las secciones por persona cambian con la audiencia.
     const audNote = !live && !loading && (S.aud !== 'all' || S.pick.length) && !PEOPLE_SECTIONS.includes(sec.id) ? 'Con los datos de ejemplo, los filtros de audiencia y de personas sólo cambian Hipótesis, Testers y Monitoreo de comercios. Con datos reales filtran todas las secciones.' : null;
     // Las animaciones de entrada sólo corren al cambiar de sección, rango, audiencia o datos.
@@ -719,9 +719,9 @@ class App {
     this.root.className = this.state.wide ? 'app' : 'app m';
     if (this.state.wide) this.renderDesktop(); else this.renderMobile();
     this.paintDetail(false);
-    // Lectores y Pantallas dibujan su parte en su propio elemento, que se muda a [data-own].
+    // Lectores, Pantallas y Caídas dibujan su parte en su propio elemento, que se muda a [data-own].
     const host = this.root.querySelector('[data-own]');
-    const mod = host && { lectores: window.LX, pantallas: window.PX }[host.dataset.own];
+    const mod = host && { lectores: window.LX, pantallas: window.PX, caidas: window.CX }[host.dataset.own];
     if (mod) mod.mount(host, this);
   }
 
@@ -741,7 +741,7 @@ class App {
     const group = grouped.find((g) => g.list.some((s) => s.id === sec.id));
     const mini = this.sideMini();
     this._mini = mini;
-    const side = grouped.map((g) => `<div class="side-group"><div class="side-title">${esc(g.label)}</div>${g.list.map((s) => `<button class="side-item${s.id === sec.id ? ' on' : ''}" data-act="go" data-id="${esc(s.id)}"${mini ? ` title="${esc(s.label)}"` : ''} aria-current="${s.id === sec.id ? 'page' : 'false'}">${svg(SEC_ICON[s.id] || 'chart', 18)}<span>${esc(s.label)}</span></button>`).join('')}</div>`).join('');
+    const side = grouped.map((g) => `<div class="side-group"><div class="side-title">${esc(g.label)}</div>${g.list.map((s) => `<button class="side-item${s.id === sec.id ? ' on' : ''}" data-act="go" data-id="${esc(s.id)}"${mini ? ` title="${esc(s.label)}"` : ''} aria-current="${s.id === sec.id ? 'page' : 'false'}">${svg(SEC_ICON[s.id] || 'chart', 18)}<span>${esc(s.label)}</span>${secBadge(s.id)}</button>`).join('')}</div>`).join('');
     const who = live && S.email ? S.email.trim()[0].toUpperCase() : '';
 
     this.root.innerHTML = `
@@ -874,12 +874,17 @@ const MAIN_TABS = ['resumen', 'hipotesis', 'testers', 'activacion'];
 const SEC_GROUPS = [
   { label: 'Prueba con usuarios', ids: ['resumen', 'hipotesis', 'testers', 'bitacora'] },
   { label: 'Uso del producto', ids: ['activacion', 'uso', 'pantallas', 'adopcion'] },
-  { label: 'Correo y clasificación', ids: ['correo', 'lectores', 'clasificacion', 'comercios', 'monitoreo', 'suscripciones'] },
+  { label: 'Correo y clasificación', ids: ['correo', 'lectores', 'caidas', 'clasificacion', 'comercios', 'monitoreo', 'suscripciones'] },
   { label: 'Negocio y calidad', ids: ['pro', 'calidad', 'versiones'] },
   { label: 'Panel', ids: ['sistema'] },
 ];
 // Ícono de cada sección en el menú lateral.
-const SEC_ICON = { resumen: 'chart', hipotesis: 'target', testers: 'users', bitacora: 'calendar', activacion: 'trend', uso: 'activity', pantallas: 'grid', adopcion: 'sliders', correo: 'mail', lectores: 'grid', clasificacion: 'tag', comercios: 'store', monitoreo: 'eye', suscripciones: 'repeat', pro: 'star', calidad: 'zap', versiones: 'layers', sistema: 'refresh' };
+const SEC_ICON = { resumen: 'chart', hipotesis: 'target', testers: 'users', bitacora: 'calendar', activacion: 'trend', uso: 'activity', pantallas: 'grid', adopcion: 'sliders', correo: 'mail', lectores: 'grid', caidas: 'alert', clasificacion: 'tag', comercios: 'store', monitoreo: 'eye', suscripciones: 'repeat', pro: 'star', calidad: 'zap', versiones: 'layers', sistema: 'refresh' };
+// Cuántas caídas de banco hay abiertas, en el menú lateral (sólo si ya se leyeron).
+function secBadge(id) {
+  const n = id === 'caidas' && window.CX ? window.CX.openCount() : null;
+  return n ? `<span class="side-badge">${n}</span>` : '';
+}
 function renderSecMenu(cur, q) {
   return `<div class="sm-head">${svg('search', 18)}<input type="search" data-sq value="${esc(q)}" placeholder="Busca una sección: retención, comercios, versiones…" aria-label="Buscar sección"><kbd>Esc</kbd></div><div class="sm-list" data-smlist>${secMenuList(cur, q)}</div>`;
 }

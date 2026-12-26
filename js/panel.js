@@ -18,6 +18,7 @@ const SECTIONS = [
   { id: 'pantallas', label: 'Pantallas', desc: 'Resumen, Movimientos, Metas, Amigos y el «+» dibujados como en la app: cuánto se toca cada pieza, qué pasa después y cómo terminan las sesiones.', own: true },
   { id: 'correo', label: 'Motor de correo', desc: 'Lectores por banco, lecturas, latencia y cuentas conectadas.' },
   { id: 'lectores', label: 'Lectores', desc: 'Qué movimientos de cada banco lee la app, qué está pendiente y los casos por revisar: bancos que cambiaron el formato, bancos nuevos y plantillas que ningún lector entiende.', fixed: true, noAud: true, own: true },
+  { id: 'caidas', label: 'Caídas de banco', desc: 'Cuando un banco deja de mandar correos: anunciarlo en la app, avisar por push a quien usa ese banco y cerrarlo cuando vuelve.', fixed: true, noAud: true, own: true },
   { id: 'clasificacion', label: 'Clasificación', desc: 'Automático contra manual, precisión de cada motor, sugerencias y Pendientes.' },
   { id: 'comercios', label: 'Comercios', desc: 'Compras con tarjeta: cuáles se clasifican solas, cuáles se corrigen y cuáles llegan sin categoría. Aparte, Yape, Plin y transferencias.' },
   { id: 'monitoreo', label: 'Monitoreo de comercios', desc: 'Dónde la gente le corrige la categoría al motor, por cadena y persona, y qué comercios conviene sumar al directorio.' },
@@ -36,6 +37,8 @@ const LBL = {
   engine: { rule: 'Regla de comercio', keyword: 'Palabra clave', directory: 'Directorio de comercios', voice: 'Voz', recurring: 'Recurrente', usuario: 'Usuario' },
   sugg: { rule: 'Regla', root: 'Raíz', catalog: 'Catálogo' },
   pro: { history: 'Historial', ai: 'Asistente IA', alerts: 'Alertas', cloud: 'Nube', sync: 'Sincronización', themes: 'Temas', profile: 'Perfil', general: 'General' },
+  // Ids de reader_movement_types (sql/altanto_lectores_v26.sql): lo que manda la app en email_parse.movement_type.
+  mtype: { debito: 'Consumo con débito', credito: 'Consumo con crédito', dolares: 'Consumo en dólares', yape_enviado: 'Yape / Plin enviado', yape_recibido: 'Yape / Plin recibido', transf_soles: 'Transferencia en soles', transf_dolares: 'Transferencia en dólares', retiro_cajero: 'Retiro en cajero', retiro_sin_tarjeta: 'Retiro sin tarjeta', servicios: 'Pago de servicios', debito_auto: 'Débito automático', qr: 'Pago con QR', devolucion: 'Devolución o anulación' },
   acct: { account_connect_started: 'Abrió la ventana', account_connected: 'Conectó', account_connect_failed: 'Falló', account_disconnected: 'Desconectó' },
   prov: { google: 'Google', microsoft: 'Microsoft', gmail: 'Gmail', outlook: 'Outlook' },
   msrc: { form: 'Formulario', form_locked: 'Formulario (bloqueado)', quick: 'Rápido', voice: 'Voz', siri: 'Siri', recurring: 'Recurrente' },
@@ -48,7 +51,7 @@ const LBL = {
   ctrl: { 'movements.month': 'Mes', 'movements.accounts': 'Tus cuentas', 'movements.earlier': 'Meses anteriores', 'movements.penguin': 'Pingüino', 'movements.classify': 'Clasificar ›' },
   notif: { imported: 'Importados', payment_reminder: 'Recordatorio de pago', debt_reminder: 'Recordatorio de deuda', recurring: 'Recurrente', budget: 'Presupuesto', category_limit: 'Límite de categoría', other: 'Otro' },
   unlock: { ok: 'Correcto', cancelled: 'Cancelado', not_recognized: 'No reconocido', lockout: 'Bloqueado' },
-  channel: { testflight: 'TestFlight', appstore: 'App Store', development: 'Xcode' },
+  channel: { testflight: 'TestFlight', appstore: 'App Store', development: 'Xcode', android: 'Android', android_dev: 'Android (debug)' },
   aud: { all: 'Todos', testers: 'Testers', others: 'No testers' },
   gender: { f: 'Mujer', m: 'Hombre', otro: 'Otro' },
   pay: { si: 'Sí pagaría', tal_vez: 'Tal vez', no: 'No pagaría' },
@@ -136,6 +139,13 @@ function makeDemo() {
       push('analytics_parser_health_daily', { day, bank, kind: 'income', result: 'inserted', provider: 'gmail', emails: jit(n * 0.12, 0.2), installs: jit(n * 0.08, 0.2) });
       push('analytics_parser_health_daily', { day, bank, kind: 'expense', result: 'duplicate', provider: 'gmail', emails: jit(n * 0.06, 0.3), installs: jit(n * 0.03, 0.3) });
       push('analytics_parser_health_daily', { day, bank, kind: 'expense', result: 'amount_missing', provider: 'gmail', emails: Math.round(n * miss + (r() < 0.3 ? 1 : 0)), installs: 1 });
+      // Por tipo de operación (v32): sólo los últimos 20 días, como si la app lo mandara desde hace poco.
+      if (i > 69) (bank === 'Yape' || bank === 'Plin' ? [['yape_enviado', 0.7, 'expense'], ['yape_recibido', 0.3, 'income']] : [['debito', 0.34, 'expense'], ['credito', 0.26, 'expense'], ['dolares', 0.06, 'expense'], ['yape_enviado', 0.14, 'expense'], ['transf_soles', 0.06, 'expense'], ['retiro_cajero', 0.04, 'expense'], ['servicios', 0.04, 'expense'], ['devolucion', 0.02, 'expense'], ['yape_recibido', 0.04, 'income']]).forEach(([movement_type, w, kind]) => {
+        push('analytics_parser_types_daily', { day, bank, movement_type, kind, result: 'inserted', emails: jit(n * 0.92 * w, 0.2), installs: jit(n * 0.3 * w, 0.2) });
+        const m = bank === 'Interbank' && movement_type === 'credito' && i > 83 ? 0.4 : 0.01;
+        if (r() < 0.5) push('analytics_parser_types_daily', { day, bank, movement_type, kind, result: 'amount_missing', emails: Math.round(n * w * m * 2), installs: 1 });
+      });
+      else push('analytics_parser_types_daily', { day, bank, movement_type: null, kind: 'expense', result: 'inserted', emails: jit(n * 0.92, 0.15), installs: jit(n * 0.3, 0.15) });
     });
     const runs = jit(dau * 2, 0.1), checked = runs * 3;
     push('analytics_sync_runs_daily', { day, range_sync: false, runs, checked, new_movements: Math.round(checked * 0.55), unrecognized: jit(checked * 0.08, 0.2), failed_fetch: ri(0, 3), avg_seconds: 2.1, pct_unrecognized: 8 });
@@ -355,7 +365,7 @@ function merchant30(daily, start) {
   };
 }
 
-const DAILY = ['analytics_daily_active', 'analytics_new_installs_daily', 'analytics_open_sources_daily', 'analytics_notifications_daily', 'analytics_screens_daily', 'analytics_taps_daily', 'analytics_navigation_daily', 'analytics_feature_usage_daily', 'analytics_parser_health_daily', 'analytics_sync_runs_daily', 'analytics_email_latency_daily', 'analytics_accounts_daily', 'analytics_classification_daily', 'analytics_auto_vs_manual_daily', 'analytics_pending_backlog_daily', 'analytics_movements_created_daily', 'analytics_rules_daily', 'analytics_paywall_daily', 'analytics_pro_feature_usage_daily', 'analytics_launch_perf_daily', 'analytics_screen_perf_daily', 'analytics_stability_daily', 'analytics_metrickit_daily', 'analytics_errors_daily', 'analytics_unlock_daily', 'analytics_merchant_daily', 'analytics_classify_sheet_daily', 'analytics_classification_undo_daily', 'analytics_rules_backfill_daily'];
+const DAILY = ['analytics_daily_active', 'analytics_new_installs_daily', 'analytics_open_sources_daily', 'analytics_notifications_daily', 'analytics_screens_daily', 'analytics_taps_daily', 'analytics_navigation_daily', 'analytics_feature_usage_daily', 'analytics_parser_health_daily', 'analytics_sync_runs_daily', 'analytics_email_latency_daily', 'analytics_accounts_daily', 'analytics_classification_daily', 'analytics_auto_vs_manual_daily', 'analytics_pending_backlog_daily', 'analytics_movements_created_daily', 'analytics_rules_daily', 'analytics_paywall_daily', 'analytics_pro_feature_usage_daily', 'analytics_launch_perf_daily', 'analytics_screen_perf_daily', 'analytics_stability_daily', 'analytics_metrickit_daily', 'analytics_errors_daily', 'analytics_unlock_daily', 'analytics_merchant_daily', 'analytics_classify_sheet_daily', 'analytics_classification_undo_daily', 'analytics_rules_backfill_daily', 'analytics_parser_types_daily'];
 const FLAT = ['analytics_open_hours_30d', 'analytics_max_months_back_30d', 'analytics_chart_modes_30d', 'analytics_feature_discovery', 'analytics_activation_milestones', 'analytics_auto_accuracy_30d', 'analytics_suggestions_30d', 'analytics_paywall_30d', 'analytics_pro_engagement_30d', 'analytics_themes_30d', 'analytics_adoption_latest', 'analytics_versions_7d', 'analytics_merchant_ranking_30d', 'analytics_merchant_reclassified_30d', 'analytics_merchant_auto_30d', 'analytics_merchant_unclassified_30d', 'analytics_movements_controls_30d', 'analytics_subscription_detection_30d', 'analytics_subscription_merchants_30d'];
 // Las que agrega agrupay_analytics_v21_merchants.sql, para avisar si falta correrlo.
 const V21 = ['analytics_merchant_daily', 'analytics_classify_sheet_daily', 'analytics_classification_undo_daily', 'analytics_rules_backfill_daily', 'analytics_merchant_ranking_30d', 'analytics_merchant_reclassified_30d', 'analytics_merchant_auto_30d', 'analytics_merchant_unclassified_30d', 'analytics_movements_controls_30d', 'analytics_subscription_detection_30d', 'analytics_subscription_merchants_30d'];
@@ -595,6 +605,8 @@ const kpi = (label, value, sub, color) => ({ label, value, sub: sub || '', color
 // sus días. El día 1 de su prueba es `test_start` o, si no hay, su primer día.
 const IPHONE = { 'iPhone12,1': 'iPhone 11', 'iPhone12,3': 'iPhone 11 Pro', 'iPhone12,5': 'iPhone 11 Pro Max', 'iPhone12,8': 'iPhone SE (2.ª)', 'iPhone13,1': 'iPhone 12 mini', 'iPhone13,2': 'iPhone 12', 'iPhone13,3': 'iPhone 12 Pro', 'iPhone13,4': 'iPhone 12 Pro Max', 'iPhone14,4': 'iPhone 13 mini', 'iPhone14,5': 'iPhone 13', 'iPhone14,2': 'iPhone 13 Pro', 'iPhone14,3': 'iPhone 13 Pro Max', 'iPhone14,6': 'iPhone SE (3.ª)', 'iPhone14,7': 'iPhone 14', 'iPhone14,8': 'iPhone 14 Plus', 'iPhone15,2': 'iPhone 14 Pro', 'iPhone15,3': 'iPhone 14 Pro Max', 'iPhone15,4': 'iPhone 15', 'iPhone15,5': 'iPhone 15 Plus', 'iPhone16,1': 'iPhone 15 Pro', 'iPhone16,2': 'iPhone 15 Pro Max', 'iPhone17,1': 'iPhone 16 Pro', 'iPhone17,2': 'iPhone 16 Pro Max', 'iPhone17,3': 'iPhone 16', 'iPhone17,4': 'iPhone 16 Plus', 'iPhone17,5': 'iPhone 16e' };
 const devName = (d) => (d ? IPHONE[d] || d : '');
+// Android manda «development» en debug y su canal de release el servidor lo guarda como «unknown»: no son Xcode.
+const chOf = (x) => (/android/i.test(x.os || '') ? (x.channel === 'development' ? 'android_dev' : 'android') : x.channel || '');
 const ageBand = (a) => (!ok(a) ? '' : a < 25 ? '18–24' : a < 35 ? '25–34' : a < 45 ? '35–44' : '45+');
 const sd = (v) => (v ? String(v).slice(0, 10) : null);
 
@@ -610,7 +622,7 @@ function people(D) {
     const days = dm.get(x.install_id) || new Map();
     const ds = [...days.keys()].sort();
     const first = sd(x.first_day) || ds[0] || null;
-    return { id: x.install_id, short: String(x.install_id).slice(0, 8), alias: t.alias || '', email: x.login_email || '', tester: !!t.is_tester, saved: !!t.install_id, s: t, cohort: t.cohort || '', start: sd(t.test_start) || first, first, last: ds[ds.length - 1] || sd(x.last_day), channel: x.channel || '', device: x.device || '', iphone: t.iphone || devName(x.device), persona: t.persona || '', gender: t.gender || '', age: t.age, step: x.onboarding_last_step || null, days };
+    return { id: x.install_id, short: String(x.install_id).slice(0, 8), alias: t.alias || '', email: x.login_email || '', tester: !!t.is_tester, saved: !!t.install_id, s: t, cohort: t.cohort || '', start: sd(t.test_start) || first, first, last: ds[ds.length - 1] || sd(x.last_day), channel: chOf(x), device: x.device || '', iphone: t.iphone || devName(x.device), persona: t.persona || '', gender: t.gender || '', age: t.age, step: x.onboarding_last_step || null, days };
   };
   const out = (D.analytics_install_profile || []).map(make);
   // Marcados como testers pero sin perfil (todavía no mandan nada, o sólo del simulador).
@@ -974,8 +986,8 @@ function build(id, ctx) {
   R_END = ctx.end || null;
   R_PICK = ctx.pick && ctx.pick.size ? ctx.pick : null;
   if (id === 'bitacora') return bitacora(ctx);
-  // Lectores se dibuja aparte (js/lectores.js), con sus propias tablas.
-  if (id === 'lectores' || id === 'pantallas') return { kpis: [], cards: [] };
+  // Lectores, Pantallas y Caídas se dibujan aparte (js/lectores.js, js/pantallas.js, js/caidas.js).
+  if (id === 'lectores' || id === 'pantallas' || id === 'caidas') return { kpis: [], cards: [] };
   if (id === 'sistema') return sistema(ctx);
   const surveyed = (p) => ['s_matches', 's_min_after', 's_replaced', 's_pay', 's_fatal', 's_recommended'].some((k) => p.s[k] != null && p.s[k] !== '');
 
@@ -1167,6 +1179,14 @@ function build(id, ctx) {
     const pctUnrec = sum(sr, 'checked') ? Math.round((sum(sr, 'unrecognized') / sum(sr, 'checked')) * 1000) / 10 : null;
     const ev = group(acc, (x) => x.event, (x) => x.events);
     const minF = (v) => MIN(r1(v));
+    // Por tipo de operación (v32): sólo las lecturas en las que la app mandó movement_type.
+    const pt = inR(D.analytics_parser_types_daily, st);
+    const ptT = pt.filter((x) => x.movement_type);
+    const ptAll = sum(pt, 'emails'), ptTyped = sum(ptT, 'emails');
+    const tyAgg = (kf) => { const m = new Map(); ptT.forEach((x) => { const k = kf(x); const a = m.get(k) || { ins: 0, miss: 0, tot: 0, miss3: 0, tot3: 0, banks: new Set(), type: x.movement_type, bank: x.bank }; const e = num(x.emails); a.tot += e; if (x.result === 'inserted') a.ins += e; if (x.result === 'amount_missing') a.miss += e; if (String(x.day).slice(0, 10) >= d3) { a.tot3 += e; if (x.result === 'amount_missing') a.miss3 += e; } a.banks.add(x.bank); m.set(k, a); }); return [...m.values()].sort((p, q) => q.tot - p.tot); };
+    const byType = tyAgg((x) => x.movement_type), byBankType = tyAgg((x) => x.bank + '|' + x.movement_type);
+    const pm = (a) => (a.tot ? (a.miss / a.tot) * 100 : null), pm3 = (a) => (a.tot3 ? (a.miss3 / a.tot3) * 100 : null);
+    const isBad = (a) => (a.tot3 >= 10 && pm3(a) >= 5) || (a.tot >= 10 && pm(a) >= 5);
     return {
       kpis: [
         kpi('Correos reconocidos', N(tot), 'en ' + R + ' días'),
@@ -1179,6 +1199,15 @@ function build(id, ctx) {
         tiles({ id: 'banks', wide: true, title: 'Salud de los lectores por banco', sub: 'Si sube «sin monto», ese banco cambió el formato de sus correos. En naranja, los que pasan del 5 %.', meta: N(banks.size) + ' bancos',
           items: bankList.map(([bank, b]) => { const p = b.tot ? (b.miss / b.tot) * 100 : null, p3 = b.tot3 ? (b.miss3 / b.tot3) * 100 : null; const bad = Math.max(num(p), num(p3)) >= 5; return { kicker: (bad ? 'Revisar · ' : '') + 'últimos 3 días ' + P(r1(p3)), title: bank, sub: N(b.dup) + ' duplicados · ' + N(b.miss) + ' sin monto', value: N(b.ins), foot: 'insertados · ' + P(r1(p)) + ' sin monto', tone: bad ? 'orange' : 'dark' }; }),
           detail: table({ id: 'banks-d', show: Infinity, cols: [{ label: 'Banco', align: 'left', w: 'minmax(84px,1.3fr)' }, { label: 'Insertados', bar: true }, { label: 'Duplicados' }, { label: 'Sin monto' }, { label: '% sin monto' }, { label: 'Últimos 3 días' }], minW: '520px', rows: bankList.map(([bank, b]) => [{ v: bank, fw: 500 }, nc(b.ins), N(b.dup), N(b.miss), pctCell(b.tot ? (b.miss / b.tot) * 100 : null, 5), pctCell(b.tot3 ? (b.miss3 / b.tot3) * 100 : null, 5)]) }) }),
+        tiles({ id: 'types', wide: true, title: 'Lecturas por tipo de operación',
+          sub: ptTyped ? 'Qué correo de cada banco se lee: consumo con débito o crédito, Plin enviado, retiro… En naranja, los tipos con más de 5 % «sin monto»: ese correo cambió de formato. Toca uno para verlo banco por banco.'
+            : 'Todavía ninguna lectura trae el tipo de operación: falta que la app mande movement_type en cada email_parse. Apenas llegue, sale aquí solo, sin tocar nada.',
+          meta: ptAll ? P(r1((ptTyped / ptAll) * 100)) + ' de las lecturas traen el tipo' : '',
+          items: byType.map((a) => ({ kicker: (isBad(a) ? 'Revisar · ' : '') + 'últimos 3 días ' + P(r1(pm3(a))) + ' sin monto', title: lab('mtype', a.type), sub: N(a.banks.size) + (a.banks.size === 1 ? ' banco · ' : ' bancos · ') + N(a.miss) + ' sin monto', value: N(a.ins), foot: 'leídos · ' + P(r1(pm(a))) + ' sin monto', tone: isBad(a) ? 'orange' : 'dark' })),
+          show: 13,
+          detail: table({ id: 'types-d', show: Infinity, cols: [{ label: 'Banco', align: 'left', w: 'minmax(84px,1fr)' }, { label: 'Tipo de operación', align: 'left', w: 'minmax(150px,1.8fr)' }, { label: 'Leídos', bar: true }, { label: 'Sin monto' }, { label: '% sin monto' }, { label: 'Últimos 3 días' }], minW: '620px',
+            rows: byBankType.sort((p, q) => String(p.bank).localeCompare(String(q.bank)) || q.tot - p.tot).map((a) => [{ v: a.bank, fw: 500 }, { v: lab('mtype', a.type), color: isBad(a) ? 'var(--neg)' : 'var(--text)', fw: isBad(a) ? 600 : 400 }, nc(a.ins), N(a.miss), pctCell(pm(a), 5), pctCell(pm3(a), 5)]) }),
+          dtitle: 'Banco por banco' }),
         bars(ctx, { id: 'emails', size: 'lg', title: 'Correos por día', sub: 'Por resultado del lector.', big: N(tot), bigSub: 'correos reconocidos', keys: days, series: [{ label: 'Insertados', c: COL.ink, get: ins }, { label: 'Duplicados', c: COL.mute, get: dup }, { label: 'Sin monto', c: COL.a, get: ms }] }),
         rank({ id: 'accounts', size: 'sm', title: 'Conexiones de correo', sub: 'De abrir la ventana de Google o Microsoft a conectar.', sort: false, max: ev.get('account_connect_started'), items: ['account_connect_started', 'account_connected', 'account_connect_failed', 'account_disconnected'].map((k) => ({ label: lab('acct', k), value: ev.get(k) || 0, c: k === 'account_connect_failed' || k === 'account_disconnected' ? COL.a : COL.ink })) }),
         bars(ctx, { id: 'latency', size: 'lg', area: true, title: 'Minutos entre correo y movimiento', sub: 'Sólo lecturas normales, sin rangos pasados.', big: MIN(lat.length ? r1(wavg(lat, 'p50_min', 'movements')) : null), bigSub: 'p50 del rango', keys: days, fmt: minF, tipFn: (d, v) => fd(d) + ' · p50 ' + minF(v[0]) + ' · p90 ' + minF(v[1]), series: [{ label: 'p50', c: COL.a, get: (d) => lp(d, 'p50_min') }, { label: 'p90', c: COL.ink, dash: true, get: (d) => lp(d, 'p90_min') }] }),
