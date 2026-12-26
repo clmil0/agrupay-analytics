@@ -59,11 +59,13 @@ const kIcon = (l) =>
   : /dau|wau|mau|activos|persona|sesion|visita|tester/i.test(l) ? 'users'
   : 'chart';
 
+let APP = null;
 class App {
   constructor(root) {
     // Tres zonas fijas: la página se rehace en cada dibujo; el buscador y los diálogos, no,
     // para no perder lo escrito en un formulario cuando llegan datos nuevos.
     this.root = root;
+    APP = this;
     root.innerHTML = '<div data-page></div><div data-over></div><div data-dlg></div>';
     [this.page, this.over, this.dlg] = root.children;
     let ui = {};
@@ -74,18 +76,19 @@ class App {
     // La dirección manda sobre lo guardado: así un enlace abre la misma vista en otro equipo.
     const day = (k) => (realDay(q.get(k)) ? q.get(k) : null);
     if (SECTIONS.some((s) => s.id === q.get('s')) || q.get('s') === 'mas') ui.section = q.get('s'); // ?s=sistema lo usan los correos de alerta
-    if (['1', '7', '30', '90'].includes(q.get('r'))) ui.range = +q.get('r');
-    else if (day('from') && day('to')) Object.assign(ui, { range: 'custom', from: day('from'), to: day('to') });
-    if (LBL.aud[q.get('aud')]) Object.assign(ui, { aud: q.get('aud'), pick: [] });
+    // Al entrar son siempre los últimos 7 días (RANGE0), salvo que la dirección diga otra cosa.
+    const rq = q.get('r'), win = { range: RANGE0, from: null, to: null };
+    if (/^\d+$/.test(rq || '') && +rq >= 1 && +rq <= 90) win.range = +rq;
+    else if (RANGES.some((x) => x[0] === rq)) win.range = rq;
+    // Un rango exacto que ya salió de los 90 días cargados mostraría un solo día: se ignora.
+    else if (day('from') && (q.get('to') === 'now' || (day('to') && day('to') >= addD(limaToday(), -89)))) Object.assign(win, { range: 'custom', from: day('from'), to: q.get('to') });
+    const okAud = (a) => typeof a === 'string' && /^(all|default|seg:[\w=,;.-]+)$/.test(a) && !/g=(;|$)/.test(a);
+    if (okAud(q.get('aud'))) Object.assign(ui, { aud: q.get('aud'), audV: 30, pick: [] });
     if (LBL.by[q.get('by')]) ui.by = q.get('by');
-    if (q.get('g')) ui.cohort = q.get('g').slice(0, 60);
-    // Un rango exacto que ya salió de los 90 días cargados mostraría un solo día: se vuelve a 30.
-    if (ui.range === 'custom' && !(realDay(ui.from) && realDay(ui.to) && ui.to >= addD(limaToday(), -89))) Object.assign(ui, { range: 30, from: null, to: null });
-    this.state = { section: SECTIONS.some((s) => s.id === ui.section) || ui.section === 'mas' ? ui.section : 'resumen', range: ui.range || 30, from: ui.from || null, to: ui.to || null, aud: LBL.aud[ui.aud] ? ui.aud : 'all', pick: Array.isArray(ui.pick) ? ui.pick.filter((x) => typeof x === 'string').slice(0, 200) : [], by: LBL.by[ui.by] ? ui.by : 'persona', calMonth: null, calDay: null, calKinds: Array.isArray(ui.calKinds) ? ui.calKinds : [], calAuto: ui.calAuto !== false, sideMini: typeof ui.sideMini === 'boolean' ? ui.sideMini : null, cohort: ui.cohort || '', wide: window.innerWidth >= 900, mode: !this.forceDemo && this.session() ? 'loading' : 'demo', data: null, email: null, notice: this.hashNotice || null, updatedAt: null, demoChosen: !!ui.demo };
+    this.state = { section: SECTIONS.some((s) => s.id === ui.section) || ui.section === 'mas' ? ui.section : 'resumen', ...win, auto: false, aud: ui.audV === 30 && okAud(ui.aud) ? ui.aud : 'default', pick: Array.isArray(ui.pick) ? ui.pick.filter((x) => typeof x === 'string').slice(0, 200) : [], by: LBL.by[ui.by] ? ui.by : 'persona', calMonth: null, calDay: null, calKinds: Array.isArray(ui.calKinds) ? ui.calKinds : [], calAuto: ui.calAuto !== false, sideMini: typeof ui.sideMini === 'boolean' ? ui.sideMini : null, wide: window.innerWidth >= 900, mode: !this.forceDemo && this.session() ? 'loading' : 'demo', data: null, email: null, notice: this.hashNotice || null, updatedAt: null, demoChosen: !!ui.demo };
     this.cards = new Map();
     this.sheet = false;    // hoja de cuenta (celular)
     this.fsheet = false;   // hoja de filtros (celular)
-    this.pop = null;       // fechas: el borrador { from, to } mientras está abierto
     this.detail = null;
     this.tb = null;        // tabla del detalle: búsqueda y orden
     this.editing = null;
@@ -102,8 +105,9 @@ class App {
     window.addEventListener('resize', () => { const w = window.innerWidth >= 900; if (w !== this.state.wide || (w && this.sideMini() !== this._mini)) this.setState({ wide: w }); });
     window.addEventListener('scroll', () => this.onScroll(), { passive: true });
     window.addEventListener('themechange', () => this.paintTheme());
-    // Al volver a la pestaña después de un rato, los datos se ponen al día solos.
-    document.addEventListener('visibilitychange', () => { const S = this.state; if (!document.hidden && S.mode === 'live' && !S.syncing && !this.overlay() && Date.now() - (this.loadedAt || 0) > 10 * 60e3) this.load(); });
+    // Al volver a la pestaña después de un rato se pide lo que pg_cron ya dejó calculado (no recalcula nada).
+    document.addEventListener('visibilitychange', () => { const S = this.state; if (!document.hidden && S.mode === 'live' && !S.syncing && !S.pick.length && !MENU && !this.overlay() && Date.now() - (this.loadedAt || 0) > 10 * 60e3) this.load({ quiet: true, light: true }); });
+    setInterval(() => this.autoTick(), 5 * 60e3); // «Traer lo último», si está prendido
     document.addEventListener('keydown', (e) => this.onKey(e));
     root.addEventListener('change', (e) => this.onChange(e));
     root.addEventListener('input', (e) => this.onInput(e));
@@ -126,9 +130,9 @@ class App {
   setState(p) { Object.assign(this.state, p); this.render(); }
   // Cambia filtros: dibuja, guarda, actualiza la dirección y vuelve a leer si cambió la audiencia.
   filter(p, undoText) {
-    const S = this.state, prev = { range: S.range, from: S.from, to: S.to, aud: S.aud, pick: S.pick, cohort: S.cohort, by: S.by };
+    const S = this.state, prev = { range: S.range, from: S.from, to: S.to, aud: S.aud, pick: S.pick, by: S.by };
     const who = 'aud' in p || 'pick' in p;
-    this.pop = null;
+    MENU = null;
     this.setState(p);
     this.saveUI();
     this.syncURL();
@@ -139,9 +143,9 @@ class App {
   syncURL(push) {
     const S = this.state, q = new URLSearchParams(location.search), set = (k, v) => (v ? q.set(k, v) : q.delete(k));
     const cu = S.range === 'custom';
-    set('s', S.section); set('r', !cu && +S.range !== 30 ? S.range : ''); set('from', cu ? S.from : ''); set('to', cu ? S.to : '');
-    set('aud', S.aud !== 'all' && !S.pick.length ? S.aud : ''); set('g', S.cohort); set('by', S.by !== 'persona' ? S.by : '');
-    const url = location.pathname + '?' + q.toString().replace(/=(?=&|$)/g, '');
+    set('s', S.section); set('r', !cu && S.range !== RANGE0 ? S.range : ''); set('from', cu ? S.from : ''); set('to', cu ? S.to : '');
+    set('aud', S.aud !== 'default' && !S.pick.length ? S.aud : ''); set('g', ''); set('by', S.by !== 'persona' ? S.by : '');
+    const url = location.pathname + '?' + q.toString().replace(/=(?=&|$)/g, '').replace(/%3A/g, ':').replace(/%3D/g, '=').replace(/%2C/g, ',').replace(/%3B/g, ';');
     try { history[push ? 'pushState' : 'replaceState']({ s: S.section }, '', url); } catch (e) {}
   }
   // Atrás: cierra lo que esté abierto encima; si no hay nada, vuelve a la sección anterior.
@@ -186,13 +190,14 @@ class App {
   onKey(e) {
     const ctl = (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey;
     if (ctl && e.key.toLowerCase() === 'k') { const o = this.overlay(); e.preventDefault(); if ((o && o !== 'menu') || this.page.querySelector('.lx-dialog')) return; this.toggleSecMenu(!this.secMenu); return; }
-    if (e.key === 'Escape') { if (this.pop) { this.openDates(false); return; } if (this.overlay()) this.closeTop(); return; }
+    if (e.key === 'Escape') { if (MENU) { const id = MENU.id; this.openPop(null); this.refocus('pop:' + id); return; } if (this.overlay()) this.closeTop(); return; }
     const box = this.secMenu ? this.over.querySelector('.sec-menu') : this.overlay() && !this.sheet && !this.fsheet ? this.dlg.querySelector('.dlg') : null;
     if (box) UI.trap(e, box); else if (e.key === 'Tab') UI.trap(e, this.page.querySelector('.lx-dialog'));
     if (this.secMenu && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); this.moveSec(e.key === 'ArrowDown' ? 1 : -1); return; }
     // Sin preventDefault, el mismo Enter activaría el botón que recupera el foco al cerrarse.
     if (e.key === 'Enter' && e.target.matches && e.target.matches('[data-sq]')) { e.preventDefault(); const f = this.over.querySelector('[data-smlist] .cur') || this.over.querySelector('[data-smlist] button'); if (f) f.click(); return; }
-    if (e.key === 'Enter' && e.target.matches && e.target.matches('[data-dt]')) { e.preventDefault(); this.applyDates(); return; }
+    // Enter en una fecha o un número de un desplegable toca su «Aplicar».
+    if (e.key === 'Enter' && e.target.matches && e.target.matches('.pop input')) { const b = (e.target.closest('.po-rel') || e.target.closest('.pop')).querySelector('.pill.primary'); if (b) { e.preventDefault(); e.target.dispatchEvent(new Event('change', { bubbles: true })); b.click(); } return; }
     const p = e.target.closest && e.target.closest('[data-plot],[data-area]');
     if (p && p === e.target) {
       const n = +p.getAttribute('aria-valuemax'), i = +p.getAttribute('aria-valuenow');
@@ -202,20 +207,19 @@ class App {
   }
   onInput(e) {
     const t = e.target;
-    if (t.matches('[data-q]')) { rosterQ = t.value; this.paintRoster(); }
+    if (t.matches('[data-q]')) { RO.q = t.value; this.paintRoster(); }
     else if (t.matches('[data-pq]')) { this.picking.q = t.value; this.paintPicker(); }
     else if (t.matches('[data-gq]')) { this.guide.q = t.value; this.paintGuide(); }
     else if (t.matches('[data-sq]')) { this.secQ = t.value; const l = this.over.querySelector('[data-smlist]'); if (l) { l.innerHTML = this.secList(); l.scrollTop = 0; } }
     else if (t.matches('[data-tq]')) { this.tb.q = t.value; this.paintTable(); }
-    else if (t.matches('[data-dt]') && this.pop) this.pop[t.dataset.dt] = t.value;
   }
-  saveUI(p) { const S = this.state; try { localStorage.setItem(LS_UI, JSON.stringify({ section: S.section, range: S.range, from: S.from, to: S.to, aud: S.aud, pick: S.pick, by: S.by, calKinds: S.calKinds, calAuto: S.calAuto, sideMini: S.sideMini, cohort: S.cohort, demo: S.demoChosen, ...p })); } catch (e) {} }
+  saveUI(p) { const S = this.state; try { localStorage.setItem(LS_UI, JSON.stringify({ section: S.section, aud: S.aud, pick: S.pick, by: S.by, calKinds: S.calKinds, calAuto: S.calAuto, sideMini: S.sideMini, audV: 30, demo: S.demoChosen, ...p })); } catch (e) {} }
   // Los datos que se dibujan: los de Supabase o, sin sesión, los de ejemplo.
   data() { const S = this.state; return S.mode === 'live' && S.data ? S.data : this._demo || (this._demo = makeDemo()); }
-  // Primer y último día del rango. Con «Fechas», dentro de los 90 días cargados.
+  // Primer y último día del rango; las fechas elegidas quedan dentro de los 90 días cargados.
   span() {
-    const S = this.state, today = limaToday();
-    if (S.range !== 'custom') return { from: addD(today, -(+S.range - 1)), to: today };
+    const S = this.state;
+    if (S.range !== 'custom') return rangeSpan(S.range, limaToday());
     return this.clampSpan(S.from, S.to);
   }
   clampSpan(f, t) {
@@ -254,12 +258,16 @@ class App {
   // Sin personas elegidas, el panel sale de la caché que Supabase mantiene al día
   // (v26): primero lo guardado en este navegador, al instante; luego una sola
   // llamada a analytics_dashboard; al final analytics_refresh procesa sólo los
-  // eventos nuevos y, si cambió algo, se vuelve a pedir. Con personas elegidas
-  // (o sin v26) se leen las vistas una por una, como antes.
-  async load() {
+  // eventos nuevos y, si cambió algo, se vuelve a pedir. Una audiencia que
+  // Supabase todavía no tiene calculada (v30: ready = false) se calcula primero.
+  // Con personas elegidas (o sin v26) se leen las vistas una por una.
+  // `quiet`: sin pasar por lo guardado ni por «Cargando» (después de cambiar grupos).
+  // `light`: sólo lo que ya está calculado, sin pedir otra pasada.
+  async load(opts) {
     if (this.forceDemo || !this.session()) { this.setState({ mode: 'demo', data: null, email: null }); return; }
     // Con los mismos filtros ya hay datos en pantalla: se quedan mientras llegan los nuevos.
-    const what = this.state.aud + '|' + this.state.pick.join(','), keep = this.state.mode === 'live' && !!this.state.data && this._what === what;
+    const what = this.state.aud + '|' + this.state.pick.join(','), keep = this.state.mode === 'live' && !!this.state.data && (this._what === what || !!(opts && opts.quiet));
+    clearTimeout(this._loadT);
     this.loadedAt = Date.now();
     const seq = (this.loadSeq = (this.loadSeq || 0) + 1);
     const current = () => seq === this.loadSeq;
@@ -267,24 +275,40 @@ class App {
     const cached = !this.state.pick.length;
     // Cuánto tarda esta carga; se guarda en analytics_panel_loads (sección Sistema), sin quién.
     const t0 = performance.now(), ms = () => Math.round(performance.now() - t0);
-    const tm = { source: cached ? 'cache' : 'views', aud: cached ? aud : 'ids' };
-    const saved = cached ? await idbGet('dash:' + aud) : null;
+    const tm = { source: cached ? 'cache' : 'views', aud: !cached ? 'ids' : /^seg:/.test(aud) ? 'seg' : aud };
+    const saved = cached && !keep ? await idbGet('dash:' + aud) : null;
     if (!current()) return;
-    if (saved && saved.views) { this._what = what; this.setState({ mode: 'live', data: saved.views, email: saved.email, notice: null, updatedAt: new Date(saved.at), syncing: true, source: 'local' }); tm.first_ms = ms(); }
-    else if (keep) this.setState({ syncing: true });
-    else this.setState({ mode: 'loading', notice: null, syncing: false, source: cached ? 'cache' : 'views' });
+    if (keep) this.setState({ syncing: true });
+    else if (saved && saved.views) { this._what = what; this.setState({ mode: 'live', data: saved.views, email: saved.email, notice: null, updatedAt: new Date(saved.at), syncing: true, source: 'local' }); tm.first_ms = ms(); }
+    else this.setState({ mode: 'loading', notice: null, syncing: false, building: false, source: cached ? 'cache' : 'views' });
     try {
       const tk = await this.token();
       if (!tk) throw Object.assign(new Error('Sesión vencida'), { code: 401 });
       const userP = fetch(SB_URL + '/auth/v1/user', { headers: { apikey: SB_KEY, Authorization: 'Bearer ' + tk } }).then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
       if (cached) {
         let dash = await fetchDashboard(tk, aud);
+        if (dash && dash.ready === false) {
+          // Audiencia nueva: Supabase la calcula ahora (un par de segundos) y se vuelve a pedir.
+          const user = await userP;
+          if (!current()) return;
+          if (this.state.mode === 'loading') this.setState({ building: true });
+          const r = await this.refreshAud(tk, aud, current);
+          if (!current()) return;
+          dash = (await fetchDashboard(tk, aud)) || dash;
+          if (!current()) return;
+          await this.showDash(dash, aud, tk, user, false, current);
+          tm.first_ms = tm.first_ms == null ? ms() : tm.first_ms; tm.data_ms = tm.total_ms = ms(); tm.kb = dash._kb; tm.refresh = r ? r.status : 'error';
+          logLoad(tk, tm);
+          return;
+        }
         if (dash) {
           const user = await userP;
           if (!current()) return;
+          // «Traer lo último» no recalcula nada: pg_cron ya lo hace cada 5 minutos.
+          if (opts && opts.light) { await this.showDash(dash, aud, tk, user, false, current); return; }
           await this.showDash(dash, aud, tk, user, true, current);
           tm.data_ms = ms(); if (tm.first_ms == null) tm.first_ms = tm.data_ms; tm.kb = dash._kb;
-          const r = await refreshCache(tk).catch(() => null);
+          const r = await refreshCache(tk, aud).catch(() => null);
           if (!current()) return;
           if (r && r.status === 'ok') dash = await fetchDashboard(tk, aud);
           if (!current()) return;
@@ -305,32 +329,43 @@ class App {
     } catch (e) {
       if (!current()) return;
       if (e.code === 401) localStorage.removeItem(LS_SESSION);
-      if (keep && !saved && e.code !== 401) { this.setState({ syncing: false, notice: 'No se pudo actualizar desde Supabase (' + e.message + '). Se muestra lo último que cargó.' }); return; }
-      if (saved && e.code !== 401) { this.setState({ syncing: false, notice: 'No se pudo actualizar desde Supabase (' + e.message + '). Se muestra lo último guardado en este navegador.' }); return; }
+      if (keep && e.code !== 401) { this.setState({ syncing: false, building: false, notice: 'No se pudo actualizar desde Supabase (' + e.message + '). Se muestra lo último que cargó.' }); return; }
+      if (saved && e.code !== 401) { this.setState({ syncing: false, building: false, notice: 'No se pudo actualizar desde Supabase (' + e.message + '). Se muestra lo último guardado en este navegador.' }); return; }
       this.setState({ mode: 'demo', data: null, email: null, syncing: false, notice: (e.code === 401 ? 'La sesión venció. Vuelve a entrar con Google.' : 'No se pudo leer Supabase: ' + e.message) + ' Mostrando datos de ejemplo.' });
     }
+  }
+
+  // analytics_refresh para esta audiencia. Si otra actualización está corriendo
+  // (pg_cron), se espera un poco y se reintenta.
+  async refreshAud(tk, aud, current) {
+    for (let i = 0; i < 5; i++) {
+      const r = await refreshCache(tk, aud).catch(() => null);
+      if (!r || r.status !== 'busy' || !current()) return r;
+      await new Promise((ok) => setTimeout(ok, 2000));
+    }
+    return { status: 'busy' };
   }
 
   // Dibuja lo que devolvió analytics_dashboard y lo guarda en este navegador.
   async showDash(dash, aud, tk, user, syncing, current) {
     const data = dash.views || {};
     if (dash.system) data._system = dash.system;
-    const empty = Object.entries(data).every(([v, rows]) => V22.includes(v) || V23.includes(v) || V25.includes(v) || !rows || !rows.length);
+    const empty = Object.entries(data).every(([v, rows]) => V22.includes(v) || V23.includes(v) || V25.includes(v) || V30.includes(v) || !rows || !rows.length);
     let notice = null;
-    if (empty) notice = aud !== 'all' ? 'Ninguna vista trae datos para «' + lab('aud', aud) + '». ¿Ya marcaste a los testers en la sección Testers?' : await this.diagnose(tk, user);
+    if (empty) notice = dash.ready === false ? 'Supabase está ocupado y todavía no calculó «' + audLabel(aud, data) + '». Toca Actualizar en unos segundos.' : aud !== 'all' ? 'Ninguna vista trae datos para «' + audLabel(aud, data) + '». Revisa los grupos en la sección Testers.' : await this.diagnose(tk, user);
     if (!current()) return;
     const at = dash.refreshed_at ? new Date(dash.refreshed_at) : new Date();
     const email = user.email || 'sesión iniciada';
     // Copia tomada antes de dibujar: el dibujo le agrega datos derivados (_people…) que no se guardan.
     idbSet('dash:' + aud, { views: { ...data }, email, at: at.toISOString() });
     this._what = aud + '|';
-    this.setState({ mode: 'live', data, email, notice, updatedAt: at, syncing, source: 'cache' });
+    this.setState({ mode: 'live', data, email, notice, updatedAt: at, syncing, building: false, source: 'cache' });
   }
 
   // Lectura vista por vista (personas elegidas, o Supabase sin v26).
   async loadViews(tk, userP, current) {
     const today = limaToday();
-    // Personas elegidas: mandan sobre Testers / No testers.
+    // Personas elegidas: mandan sobre los grupos.
     const aud = this.state.pick.length ? { ids: this.state.pick } : this.state.aud;
     // [vista, filtro, audiencia]: las de personas (v22) van sin audiencia.
     const jobs = [];
@@ -343,6 +378,8 @@ class App {
     jobs.push(['analytics_install_daily', 'day=gte.' + addD(today, -89) + '&order=day.asc']);
     jobs.push(['analytics_install_profile', '']);
     jobs.push(['analytics_testers', '']);
+    jobs.push(['analytics_groups', 'order=ord.asc']);
+    jobs.push(['analytics_referrers', 'order=ord.asc']);
     jobs.push(['analytics_milestones', 'order=day.asc']);
     jobs.push(['analytics_app_releases', '']);
     jobs.push(['analytics_merchant_person_daily', 'day=gte.' + addD(today, -89) + '&order=day.asc']);
@@ -354,17 +391,18 @@ class App {
     const sys = await sysP;
     if (sys) data._system = sys;
     const user = await userP;
-    const empty = jobs.every(([v], i) => V22.includes(v) || V23.includes(v) || V25.includes(v) || !res[i].length);
+    const empty = jobs.every(([v], i) => V22.includes(v) || V23.includes(v) || V25.includes(v) || V30.includes(v) || !res[i].length);
     if (failed.length === jobs.length) throw new Error('ninguna vista respondió. ¿Ya corriste agrupay_analytics_v16.sql?');
-    const miss21 = failed.filter((v) => V21.includes(v)), miss22 = failed.filter((v) => V22.includes(v)), miss23 = failed.filter((v) => V23.includes(v)), miss25 = failed.filter((v) => V25.includes(v)), other = failed.filter((v) => !V21.includes(v) && !V22.includes(v) && !V23.includes(v) && !V25.includes(v));
+    const miss21 = failed.filter((v) => V21.includes(v)), miss22 = failed.filter((v) => V22.includes(v)), miss23 = failed.filter((v) => V23.includes(v)), miss25 = failed.filter((v) => V25.includes(v)), miss30 = failed.filter((v) => V30.includes(v)), other = failed.filter((v) => ![V21, V22, V23, V25, V30].some((x) => x.includes(v)));
     const parts = [];
     if (other.length) parts.push('No se pudieron leer ' + other.length + ' vistas: ' + other.slice(0, 4).join(', ') + (other.length > 4 ? '…' : '') + '.');
     if (miss21.length) parts.push('Faltan las vistas de comercios, hoja de clasificar y suscripciones (' + miss21.length + '). Corre agrupay_analytics_v21_merchants.sql en este proyecto y toca Actualizar.');
-    if (miss22.length) parts.push('Faltan las vistas de testers e hipótesis: corre sql/altanto_analytics_v22_testers.sql (está en este repo) y toca Actualizar.' + (aud !== 'all' ? ' Sin ella, el filtro Testers / No testers no separa nada.' : ''));
+    if (miss22.length) parts.push('Faltan las vistas de testers e hipótesis: corre sql/altanto_analytics_v22_testers.sql (está en este repo) y toca Actualizar.' + (aud !== 'all' ? ' Sin ella, el filtro de grupos no separa nada.' : ''));
+    if (miss30.length && !miss22.length) parts.push('Faltan los grupos y «recomendado por»: corre sql/altanto_analytics_v30_grupos.sql (está en este repo) y toca Actualizar.');
     if (miss23.length) parts.push('Falta la vista de Monitoreo de comercios: corre sql/altanto_analytics_v23_comercios.sql (está en este repo) y toca Actualizar.');
     if (miss25.length) parts.push('Falta la Bitácora: corre sql/altanto_analytics_v25_bitacora.sql (está en este repo) y toca Actualizar.');
     let notice = parts.join(' ') || null;
-    if (!notice && empty) notice = this.state.pick.length ? 'Ninguna vista trae datos de las personas elegidas en este rango.' : aud !== 'all' ? 'Ninguna vista trae datos para «' + lab('aud', aud) + '». ¿Ya marcaste a los testers en la sección Testers?' : await this.diagnose(tk, user);
+    if (!notice && empty) notice = this.state.pick.length ? 'Ninguna vista trae datos de las personas elegidas en este rango.' : aud !== 'all' ? 'Ninguna vista trae datos para «' + audLabel(aud, data) + '». Revisa los grupos en la sección Testers.' : await this.diagnose(tk, user);
     if (!current()) return;
     this._what = this.state.aud + '|' + this.state.pick.join(',');
     this.setState({ mode: 'live', data, email: user.email || 'sesión iniciada', notice, updatedAt: new Date(), syncing: false, source: 'views' });
@@ -381,6 +419,7 @@ class App {
     const pick = S.pick.length > 0;
     let dot, head, how;
     if (S.mode === 'demo') { dot = 'var(--c-orange)'; head = 'Datos de ejemplo'; how = 'No se lee Supabase. Entra con Google para ver los datos reales.'; }
+    else if (loading && S.building) { dot = 'var(--c-blue)'; head = 'Calculando este filtro'; how = 'Es la primera vez que se pide «' + audLabel(S.aud, this.data()) + '»: Supabase lo calcula una vez (unos segundos) y desde ahí lo mantiene al día.'; }
     else if (loading) { dot = 'var(--c-blue)'; head = 'Cargando'; how = S.source === 'views' ? 'Personas elegidas: se calcula al momento desde las vistas de Supabase.' : 'Una sola llamada a la caché de Supabase: los números ya están calculados, no se recalcula nada.'; }
     else if (S.syncing) { dot = 'var(--c-blue)'; head = S.source === 'local' ? 'Lo guardado en este navegador' : 'Caché de Supabase'; how = 'Buscando eventos nuevos: Supabase procesa sólo lo que llegó desde la última vez…'; }
     else if (S.source === 'views') { dot = 'var(--pos)'; head = 'En vivo'; how = pick ? 'Personas elegidas: se calcula al momento desde las vistas, sin la caché.' : 'Vista por vista (la caché de v26 no respondió).'; }
@@ -445,10 +484,12 @@ class App {
     const bar = e.target.closest('[data-bar]');
     if (bar && !this.state.wide) { this.showTip(bar); return; }
     const el = e.target.closest('[data-act]');
-    // Un toque fuera de las fechas las cierra.
-    if (this.pop && this.state.wide && !e.target.closest('[data-pop]') && !(el && el.dataset.act === 'dates')) this.openDates(false);
+    // Un toque fuera del desplegable abierto lo cierra.
+    const pw = e.target.closest('[data-popw]');
+    if (MENU && (!pw || pw.dataset.popw !== MENU.id) && !(pw && e.target.closest('[data-act="pop"]'))) this.openPop(null);
     if (!el) return;
     const a = el.dataset.act, S = this.state;
+    if (this.filterClick(a, el)) return;
     if (a === 'go') { const id = el.dataset.id; if (this.secMenu) this.toggleSecMenu(false); this.go(id); }
     else if (a === 'tab') {
       // Tocar la pestaña en la que ya estás sube al inicio (o vuelve a la lista de «Más»).
@@ -456,14 +497,9 @@ class App {
       if (id === this.tab()) { if (id === 'mas' && S.section !== 'mas') this.go('mas'); else window.scrollTo({ top: 0, behavior: UI.smooth() }); }
       else this.go(id);
     }
-    else if (a === 'range') this.filter({ range: +el.dataset.n });
     else if (a === 'shift') this.shift(+el.dataset.n);
     else if (a === 'cut') this.cutAt(el.dataset.d || addD(this.span().to, +el.dataset.n));
-    else if (a === 'dates') this.openDates(!this.pop);
-    else if (a === 'preset') this.filter({ range: 'custom', from: el.dataset.f, to: el.dataset.t });
-    else if (a === 'dates-ok') this.applyDates();
-    else if (a === 'aud') { if (el.dataset.n === S.aud && !S.pick.length) return; this.filter({ aud: el.dataset.n, pick: [] }, S.pick.length ? 'Se quitaron las personas elegidas' : null); }
-    else if (a === 'reset') this.filter({ range: 30, from: null, to: null, aud: 'all', pick: [], cohort: '', by: 'persona' }, 'Filtros restablecidos');
+    else if (a === 'reset') this.reset();
     else if (a === 'share') this.share();
     else if (a === 'theme') Theme.set(el.dataset.n, el);
     else if (a === 'pick') { this.setFSheet(false, true); this.openPicker(true); }
@@ -499,11 +535,6 @@ class App {
     else if (a === 'm-save') { const f = this.root.querySelector('[data-mform]'); if (f && this.msEdit && this.canSave() && f.reportValidity()) this.busy(el, () => this.saveMs(f)); }
     else if (a === 'm-del') this.deleteMs();
     else if (a === 'by') this.filter({ by: el.dataset.n });
-    else if (a === 't-toggle') this.toggleTester(el);
-    else if (a === 'mark-tf') {
-      const rows = people(this.data()).filter((p) => p.channel === 'testflight' && !p.tester).map((p) => ({ install_id: p.id, is_tester: true }));
-      if (rows.length && window.confirm('¿Marcar como testers las ' + rows.length + ' instalaciones de TestFlight que faltan?')) this.saveTesters(rows);
-    }
     else if (a === 't-edit') this.editTester(el.dataset.id);
     else if (a === 't-close') this.closeTop();
     else if (a === 't-save') { const f = this.root.querySelector('[data-form]'); const id = this.editing; if (f && id && this.canSave() && f.reportValidity()) this.busy(el, () => this.saveTesters([this.collectTester(f)]).then((ok) => { if (ok && this.editing === id) this.editTester(null); })); }
@@ -522,7 +553,12 @@ class App {
     else if (a === 'tipclear') this.clearTip(el.closest('[data-card]'));
     else if (a === 'alert-test') this.testAlert(el);
   }
-  onChange(e) { if (e.target.dataset.ch === 'cohort') this.filter({ cohort: e.target.value }); }
+  onChange(e) {
+    const k = e.target.dataset.ch, v = e.target.value;
+    if (!k || this.filterChange(k, v)) return;
+    if (k === 't-group' || k === 't-ref') this.assign(e.target.dataset.id, k === 't-group' ? 'grupo' : 'recommended_by', v === NONE ? null : v);
+  }
+  reset() { this.filter({ range: RANGE0, from: null, to: null, aud: 'default', pick: [], by: 'persona' }, 'Filtros restablecidos'); }
   // Un formulario abierto con datos reales no se guarda «en el ejemplo» si la sesión venció entretanto.
   canSave() {
     const m = this.state.mode;
@@ -538,7 +574,8 @@ class App {
     if (id === S.section) { window.scrollTo({ top: 0, behavior: UI.smooth() }); return; }
     this.ys.set(S.section, window.scrollY);
     window.scrollTo(0, 0);
-    this.pop = null;
+    MENU = null;
+    RO.sel.clear();
     // El resultado de una acción («No se borró…») no sigue a la persona a otra sección.
     this.setState(this._tmpNotice ? { section: id, notice: null } : { section: id });
     this._tmpNotice = false;
@@ -558,7 +595,7 @@ class App {
   command(id) {
     if (id.startsWith('theme-')) Theme.set(id.slice(6));
     else if (/^r\d+$/.test(id)) this.filter({ range: +id.slice(1) });
-    else if (id === 'reset') this.filter({ range: 30, from: null, to: null, aud: 'all', pick: [], cohort: '', by: 'persona' }, 'Filtros restablecidos');
+    else if (id === 'reset') this.reset();
     else if (id === 'share') this.share();
     else if (id === 'reload') this.reload();
     else if (id === 'guide') this.openGuide(this.state.section);
@@ -569,45 +606,13 @@ class App {
   }
   whoName(id) { const p = people(this.data()).find((x) => x.id === id); return p ? p.alias || p.email || p.short : String(id).slice(0, 8); }
 
-  // ── Fechas ─────────────────────────────────────────────────────────────
-  openDates(open) {
-    const sp = this.span();
-    this.pop = open ? { from: sp.from, to: sp.to } : null;
-    const h = this.page.querySelector('[data-pop]'), b = this.page.querySelector('[data-act="dates"]');
-    if (h) { h.innerHTML = open ? this.datesBox() : ''; h.classList.toggle('open', !!open); }
-    if (b) { b.setAttribute('aria-expanded', !!open); if (!open && h && h.contains(document.activeElement)) b.focus({ preventScroll: true }); }
-    if (open && h) { const f = h.querySelector('button.on,button:not(:disabled)'); if (f) f.focus({ preventScroll: true }); } else if (b && document.activeElement === document.body) b.focus({ preventScroll: true });
-  }
-  applyDates() {
-    const box = this.page.querySelector('[data-pop]') || this.page, v = (k) => { const i = box.querySelector(`[data-dt="${k}"]`); return i ? i.value : ''; };
-    const sec = SECTIONS.find((s) => s.id === this.state.section) || {};
-    if (sec.asOf) { if (v('to')) this.cutAt(v('to')); return; }
-    if (!v('from') || !v('to')) { UI.toast('Elige las dos fechas.', { err: true }); return; }
-    const c = this.clampSpan(v('from'), v('to'));
-    this.setFSheet(false);
-    this.filter({ range: 'custom', from: c.from, to: c.to });
-  }
   // Hipótesis se mide en una sola fecha: se mueve el cierre y el rango conserva su largo.
   cutAt(d) {
     const today = limaToday(), lo = addD(today, -89), sp = this.span(), len = daysBetween(sp.from, sp.to);
     const to = d > today ? today : d < lo ? lo : d;
-    if (to === today && [1, 7, 30, 90].includes(len + 1)) this.filter({ range: len + 1 });
+    if (to === today) this.filter({ range: len + 1 });
     else { const f = addD(to, -len); this.filter({ range: 'custom', from: f < lo ? lo : f, to }); }
   }
-  // Atajos de fechas dentro de los 90 días cargados.
-  presets() {
-    const t = limaToday(), lo = addD(t, -89), mon = monday(t), m1 = t.slice(0, 8) + '01', pm = addD(m1, -1);
-    return [['Ayer', addD(t, -1), addD(t, -1)], ['Esta semana', mon, t], ['Semana pasada', addD(mon, -7), addD(mon, -1)], ['Este mes', m1, t], ['Mes pasado', pm.slice(0, 8) + '01', pm], ['14 días', addD(t, -13), t], ['60 días', addD(t, -59), t]].filter((x) => x[1] >= lo);
-  }
-  datesBox() {
-    const t = limaToday(), lo = addD(t, -89), sp = this.span(), d = this.pop || sp;
-    const sec = SECTIONS.find((s) => s.id === this.state.section) || {};
-    const field = (k, l) => `<label class="dt"><span>${l}</span><input type="date" data-dt="${k}" value="${esc(d[k])}" min="${lo}" max="${t}"></label>`;
-    if (sec.asOf) return `<div class="dt-pre">${[['Hoy', t], ['Ayer', addD(t, -1)], ['Hace 7 días', addD(t, -7)], ['Hace 14 días', addD(t, -14)], ['Hace 30 días', addD(t, -30)]].map(([l, x]) => `<button class="${x === sp.to ? 'on' : ''}" data-act="cut" data-d="${x}">${l}<small>${esc(fd(x))}</small></button>`).join('')}</div><div class="dt-row">${field('to', 'Fecha de corte')}<button class="pill primary small" data-act="dates-ok">Aplicar</button></div>`;
-    return `<div class="dt-pre">${this.presets().map(([l, f, to]) => `<button class="${this.state.range === 'custom' && f === sp.from && to === sp.to ? 'on' : ''}" data-act="preset" data-f="${f}" data-t="${to}">${l}<small>${esc(f === to ? fd(f) : fd(f) + ' – ' + fd(to))}</small></button>`).join('')}</div>
-      <div class="dt-row">${field('from', 'Desde')}${field('to', 'Hasta')}<button class="pill primary small" data-act="dates-ok">Aplicar</button></div><div class="dt-note">El panel carga los últimos 90 días: desde el ${esc(fd(lo))}.</div>`;
-  }
-
   // Mueve el rango entero hacia atrás (-1) o adelante (+1), sin salir de los 90 días cargados.
   shift(n) {
     const today = limaToday(), lo = addD(today, -89);
@@ -616,8 +621,8 @@ class App {
     let f = addD(from, n * len), t = addD(to, n * len);
     if (t > today) { t = today; f = addD(today, -(len - 1)); }
     if (f < lo) { f = lo; t = addD(lo, len - 1); if (t > today) t = today; }
-    // Si vuelve a terminar hoy con un largo de los botones, queda como ese botón.
-    if (t === today && [1, 7, 30, 90].includes(len)) this.filter({ range: len });
+    // Si vuelve a terminar hoy, queda como «últimos N días».
+    if (t === today) this.filter({ range: len });
     else this.filter({ range: 'custom', from: f, to: t });
   }
 
@@ -640,7 +645,7 @@ class App {
     }
     this.lock();
     this.track(this._pop);
-    if (!open) this.refocus();
+    if (!open) this.giveBack();
   }
   secList() { return secMenuList(this.state.section, this.secQ || '', this.secQ && this.state.mode !== 'loading' ? people(this.data()) : []); }
   // Flechas en el buscador: resaltan un resultado sin sacar el cursor del campo.
@@ -660,7 +665,7 @@ class App {
     const still = on || this.sheet || this.fsheet;
     if (still !== !!this._still) { this._still = still; document.documentElement.classList.toggle('noscroll', still); }
   }
-  refocus() { if (this._lock) return; const k = this._from; this._from = null; const a = UI.activeIn(this.root); if (k && (!a || this.dlg.contains(a) || this.over.contains(a))) UI.focusKey(this.root, k); }
+  giveBack() { if (this._lock) return; const k = this._from; this._from = null; const a = UI.activeIn(this.root); if (k && (!a || this.dlg.contains(a) || this.over.contains(a))) UI.focusKey(this.root, k); }
 
   // ── Bitácora ──────────────────────────────────────────────────────────
   calMonth() { return this.state.calMonth || (this.state.calDay || limaToday()).slice(0, 7); }
@@ -747,28 +752,30 @@ class App {
 
   // ── Testers ────────────────────────────────────────────────────────────
   editTester(id) { this.editing = id; this.paintDetail(!!id); }
-  // El interruptor cambia al instante y se puede deshacer; si no se guardó, vuelve atrás.
-  async toggleTester(el) {
-    const p = people(this.data()).find((x) => x.id === el.dataset.id);
+  // Grupo o recomendador de una persona, desde su fila: se guarda al momento y se puede deshacer.
+  async assign(id, key, val) {
+    const p = people(this.data()).find((x) => x.id === id), D = this.data();
     if (!p) return;
-    const on = !p.tester, set = (v) => { el.classList.toggle('on', v); el.setAttribute('aria-checked', v); };
-    set(on);
-    const ok = await this.saveTesters([{ install_id: p.id, is_tester: on }], true);
-    if (!ok) { if (el.isConnected) set(!on); return; }
-    UI.toast((p.alias || p.short) + (on ? ' ahora es tester' : ' ya no es tester') + (this.state.mode === 'demo' ? ' (ejemplo: no se guarda)' : ''), { undo: () => this.saveTesters([{ install_id: p.id, is_tester: !on }]) });
+    const was = key === 'grupo' ? p.group : p.ref, prev = was === NONE ? null : was, name = key === 'grupo' ? gLabel : rLabel;
+    if (!(await this.saveTesters([{ install_id: id, [key]: val }], true))) { this.paintRoster(true); return; }
+    UI.toast((p.alias || p.short) + (key === 'grupo' ? ' → ' : ': recomendó ') + name(D, val) + (this.state.mode === 'demo' ? ' (ejemplo: no se guarda)' : ''), { undo: () => this.saveTesters([{ install_id: id, [key]: prev }]) });
   }
   // La lista de instalaciones se rehace sola al buscar, sin perder el foco del buscador.
-  paintRoster() {
+  paintRoster(keep) {
     const host = this.root.querySelector('[data-rlist]');
     const c = this.cards.get('roster');
-    if (host && c) host.innerHTML = rosterList(c);
+    if (!host || !c) return;
+    const l = host.querySelector('.rr-list'), y = keep && l ? l.scrollTop : 0;
+    UI.keepFocus(host, () => { host.innerHTML = rosterList(c); });
+    const n = host.querySelector('.rr-list');
+    if (n && y) n.scrollTop = y;
   }
   collectTester(form) {
     const f = new FormData(form);
     const txt = (k) => { const v = String(f.get(k) == null ? '' : f.get(k)).trim(); return v || null; };
     const nm = (k) => { const v = txt(k); return v == null || isNaN(+v) ? null : +v; };
-    const row = { install_id: this.editing, alias: txt('alias') || '', is_tester: f.get('is_tester') === 'on', test_start: txt('test_start'), age: nm('age') == null ? null : Math.round(nm('age')) };
-    ['cohort', 'gender', 'iphone', 'persona', 'notes', 's_tool_before', 's_tool_after', 's_pay', 's_fatal'].forEach((k) => (row[k] = txt(k)));
+    const row = { install_id: this.editing, alias: txt('alias') || '', test_start: txt('test_start'), age: nm('age') == null ? null : Math.round(nm('age')) };
+    ['grupo', 'recommended_by', 'gender', 'iphone', 'persona', 'notes', 's_tool_before', 's_tool_after', 's_pay', 's_fatal'].forEach((k) => (row[k] = txt(k)));
     ['s_min_before', 's_min_after', 's_pay_amount'].forEach((k) => (row[k] = nm(k)));
     ['s_matches', 's_replaced', 's_recommended'].forEach((k) => { const v = txt(k); row[k] = v == null ? null : v === 'true'; });
     row.updated_at = new Date().toISOString();
@@ -785,12 +792,25 @@ class App {
       catch (e) { this.formError('No se guardó: ' + e.message); return false; }
     }
     const list = D.analytics_testers || (D.analytics_testers = []);
-    saved.forEach((r) => { const t = list.find((x) => x.install_id === r.install_id); if (t) Object.assign(t, r); else list.push(Object.assign({ alias: '', is_tester: true }, r)); });
+    saved.forEach((r) => {
+      const t = list.find((x) => x.install_id === r.install_id) || (list.push({ install_id: r.install_id, alias: '', grupo: null, recommended_by: null }), list[list.length - 1]);
+      Object.assign(t, r);
+      if ('grupo' in r) t.is_tester = isTestGroup(D, t.grupo);
+    });
     delete D._people;
+    delete D._ms;
     this._cmp = null;
     this.render();
-    if (!quiet) UI.toast(S.mode !== 'live' ? 'Guardado sólo en el ejemplo: se pierde al recargar' : S.aud !== 'all' ? 'Guardado. Toca Actualizar para contarlo en las demás secciones' : 'Guardado');
+    if (!quiet) UI.toast(S.mode !== 'live' ? 'Guardado sólo en el ejemplo: se pierde al recargar' : 'Guardado');
+    // Las demás secciones cuentan por grupo: Supabase recalcula la audiencia y se
+    // vuelve a pedir, una sola vez aunque clasifiques a varios seguidos.
+    if (S.mode === 'live' && (S.aud !== 'all' || S.pick.length)) { clearTimeout(this._loadT); this._loadT = setTimeout(() => this.load({ quiet: true }), 4000); }
     return true;
+  }
+  // Cambia la audiencia (grupos y quién recomendó), ya elegida con «Aplicar».
+  setAud(key) {
+    if (key === this.state.aud && !this.state.pick.length) return;
+    this.filter({ aud: key, pick: [] }, this.state.pick.length ? 'Se quitaron las personas elegidas' : null);
   }
   // Pestaña activa en móvil: las cuatro principales o «Más» para el resto.
   tab() { const id = this.state.section; return MAIN_TABS.includes(id) ? id : 'mas'; }
@@ -809,14 +829,14 @@ class App {
     if (this.guide) return { key: 'guide', live: true, html: renderGuide(this.guide), focus: this.state.wide ? '[data-gq]' : '.icon-btn' };
     if (this.msEdit) {
       const D = this.data();
-      const cohorts = [...new Set((D.analytics_testers || []).map((t) => t.cohort).concat((D.analytics_milestones || []).map((m) => m.cohort)).filter(Boolean))].sort();
+      const cohorts = [...new Set(groupsOf(D).filter((g) => g.is_test).map((g) => g.label).concat((D.analytics_milestones || []).map((m) => m.cohort)).filter(Boolean))];
       return { key: 'ms', live: true, html: renderMsEditor(this.msEdit, cohorts), focus: this.state.wide ? 'input[name="title"]' : '.icon-btn' };
     }
     if (this.picking) return { key: 'pick', live: true, html: renderPicker(this.pickHits(), this.picking), focus: this.state.wide ? '[data-pq]' : '.icon-btn' };
     if (this.editing) {
       const all = people(this.data()), p = all.find((x) => x.id === this.editing);
       const opts = (k) => [...new Set(all.map((x) => x[k]).filter(Boolean))].sort();
-      if (p) return { key: 'tester', live: true, html: renderEditor(p, { cohort: opts('cohort'), persona: opts('persona') }), focus: this.state.wide ? 'input[name="alias"]' : '.icon-btn' };
+      if (p) return { key: 'tester', live: true, html: renderEditor(p, { groups: groupsOf(this.data()), refs: refsOf(this.data()), persona: opts('persona') }), focus: this.state.wide ? 'input[name="alias"]' : '.icon-btn' };
       // Cargando o sin sesión la persona no está en los datos: el formulario abierto se queda.
       if (this._dlgKey === 'tester' && !this._leaveDlg) return { key: 'tester', live: true };
       this.editing = null;
@@ -838,7 +858,7 @@ class App {
       }
       this.lock();
       this.track(this._pop);
-      this.refocus();
+      this.giveBack();
       return;
     }
     const same = d.key === this._dlgKey && !this._leaveDlg;
@@ -967,8 +987,6 @@ class App {
     const S = this.state;
     const loading = S.mode === 'loading';
     const live = S.mode === 'live';
-    // Un grupo guardado que ya no existe filtraría todo sin que se note.
-    if (!loading && S.cohort && !this.cohorts().includes(S.cohort)) S.cohort = '';
     // Cargando: se arma la sección con los datos de ejemplo sólo para saber la
     // forma de cada tarjeta (barras, ranking o tabla); ningún valor se muestra.
     const data = this.data();
@@ -977,9 +995,9 @@ class App {
     const { from, to } = this.span();
     const days = [];
     for (let d = from; d <= to; d = addD(d, 1)) days.push(d);
-    const ctx = { D: data, today, start: from, end: to, days, range: days.length, wide: S.wide, aud: S.aud, pick: new Set(S.pick), by: S.by, cohort: S.cohort, cal: { month: this.calMonth(), day: S.calDay, kinds: S.calKinds, auto: S.calAuto } };
+    const ctx = { D: data, today, start: from, end: to, days, range: days.length, wide: S.wide, aud: S.aud, pick: new Set(S.pick), by: S.by, cal: { month: this.calMonth(), day: S.calDay, kinds: S.calKinds, auto: S.calAuto } };
     CUR_SEC = sec.id;
-    CUR_RANGE = S.range === 'custom' ? null : +S.range;
+    CUR_RANGE = typeof S.range === 'number' ? S.range : null;
     const cmp = loading ? null : this.compare(sec, ctx);
     let built;
     let buildError = null;
@@ -989,12 +1007,12 @@ class App {
     this.cards = new Map(built.cards.map((c) => [c.id, c]));
     const at = S.updatedAt, t = at ? (limaDay(at) === today ? '' : fd(limaDay(at)) + ', ') + HM(at) : '';
     const status = loading ? { dot: 'var(--c-blue)', text: 'Cargando…' } : live ? { dot: S.syncing ? 'var(--c-blue)' : 'var(--pos)', text: S.email + (t ? ' · ' + t : '') + (S.syncing ? ' · actualizando…' : '') } : { dot: 'var(--c-orange)', text: 'Datos de ejemplo' };
-    const footer = sec.id === 'caidas' ? 'Funciones outage_* de Supabase sobre la tabla bank_outages de la app. Hora de Lima.' : sec.id === 'pantallas' ? 'Función analytics_screens de Supabase (sql/altanto_analytics_v31_pantallas.sql), en vivo y con el rango elegido. Audiencia: ' + (S.pick.length ? pickCount(S.pick.length) : lab('aud', S.aud)) + '. Hora de Lima; excluye el canal debug.' : sec.own ? 'Tablas reader_* de Supabase (sql/altanto_lectores_v26.sql). La revisión automática corre cada hora y avisa por correo de cada caso nuevo (v30). Qué hacer con cada caso: PROCEDIMIENTO_LECTORES.md.' : (live || loading ? (S.pick.length ? 'En vivo desde las vistas analytics_* de Supabase.' : 'Desde la caché de Supabase, que procesa los eventos nuevos cada 5 minutos y al tocar Actualizar.') : 'Datos de ejemplo con la misma forma que las vistas analytics_*. Entra con una cuenta de analytics_admins para ver los reales.') + ' Audiencia: ' + (S.pick.length ? pickCount(S.pick.length) : lab('aud', S.aud)) + '. Hora de Lima; excluye el canal debug.';
+    const footer = sec.id === 'caidas' ? 'Funciones outage_* de Supabase sobre la tabla bank_outages de la app. Hora de Lima.' : sec.id === 'pantallas' ? 'Función analytics_screens de Supabase (sql/altanto_analytics_v31_pantallas.sql), en vivo y con el rango elegido. Audiencia: ' + (S.pick.length ? pickCount(S.pick.length) : audLabel(S.aud, data)) + '. Hora de Lima; excluye el canal debug.' : sec.own ? 'Tablas reader_* de Supabase (sql/altanto_lectores_v26.sql). La revisión automática corre cada hora y avisa por correo de cada caso nuevo (v30). Qué hacer con cada caso: PROCEDIMIENTO_LECTORES.md.' : (live || loading ? (S.pick.length ? 'En vivo desde las vistas analytics_* de Supabase.' : 'Desde la caché de Supabase, que procesa los eventos nuevos cada 5 minutos y al tocar Actualizar.') : 'Datos de ejemplo con la misma forma que las vistas analytics_*. Entra con una cuenta de analytics_admins para ver los reales.') + ' Audiencia: ' + (S.pick.length ? pickCount(S.pick.length) : audLabel(S.aud, data)) + '. Hora de Lima; excluye el canal debug.';
     // Con los datos de ejemplo sólo las secciones por persona cambian con la audiencia.
-    const audNote = !live && !loading && (S.aud !== 'all' || S.pick.length) && !PEOPLE_SECTIONS.includes(sec.id) ? 'Con los datos de ejemplo, los filtros de audiencia y de personas sólo cambian Hipótesis, Testers y Monitoreo de comercios. Con datos reales filtran todas las secciones.' : null;
+    const audNote = !live && !loading && ((S.aud !== 'all' && S.aud !== 'default') || S.pick.length) && !PEOPLE_SECTIONS.includes(sec.id) ? 'Con los datos de ejemplo, los filtros de audiencia y de personas sólo cambian Hipótesis, Testers y Monitoreo de comercios. Con datos reales filtran todas las secciones.' : null;
     // La entrada completa sólo corre al cambiar de sección. Con otro rango, otra audiencia o datos
     // nuevos, los números y los gráficos van del valor anterior al nuevo y lo demás no se mueve.
-    const secKey = sec.id + '|' + S.wide, dataKey = [from, to, S.aud, S.pick.join(','), S.cohort, S.by, S.mode, at ? +at : '', this.calMonth()].join('|');
+    const secKey = sec.id + '|' + S.wide, dataKey = [from, to, S.aud, S.pick.join(','), S.by, S.mode, at ? +at : '', this.calMonth()].join('|');
     const enter = secKey !== this.secKey;
     this._motion = enter ? 'enter' : dataKey !== this.dataKey ? 'update' : '';
     this.secKey = secKey;
@@ -1006,8 +1024,7 @@ class App {
   // rango termina hoy, se compara hasta ayer. Sólo si el período anterior está cargado entero.
   compare(sec, ctx) {
     const C = CMP[sec.id], D = ctx.D;
-    // Un grupo de prueba no existía antes de empezar: compararlo contra cero engañaría.
-    if (!C || this.state.cohort) return null;
+    if (!C) return null;
     const a = ctx.start, b = ctx.end === ctx.today ? addD(ctx.today, -1) : ctx.end;
     if (b < a) return null;
     const len = daysBetween(a, b) + 1, pb = addD(a, -1), pa = addD(a, -len);
@@ -1024,8 +1041,6 @@ class App {
     this._cmp = { key, map };
     return map;
   }
-  cohorts() { return this.state.mode === 'loading' ? [] : [...new Set((this.data().analytics_testers || []).map((t) => t.cohort).filter(Boolean))].sort(); }
-
   // ── Filtros ────────────────────────────────────────────────────────────
   // Lo que va después de «|» en una etiqueta se esconde cuando la barra se angosta.
   // Control de opciones: la elegida lleva una píldora que se desliza (UI.slideMarks).
@@ -1037,40 +1052,38 @@ class App {
     if (!this.page) return;
     UI.keepFocus(this.page, () => { this.page.querySelectorAll('[data-theme-seg]').forEach((x) => { const t = document.createElement('template'); t.innerHTML = this.themeSeg(!!x.dataset.themeSeg); x.replaceWith(t.content.firstChild); }); });
   }
-  // Cuántos filtros están puestos además del rango, y si algo se aparta de lo normal.
-  activeFilters() { const S = this.state; return (S.pick.length || S.aud !== 'all' ? 1 : 0) + (S.cohort ? 1 : 0); }
+  // Cuántos filtros están puestos además del rango.
+  activeFilters() { const S = this.state; return S.pick.length || S.aud !== 'default' ? 1 : 0; }
+  // Las piezas de la barra. Los desplegables (grupos, recomendó, fechas) son de js/filtros.js.
   filterParts(sec) {
     const S = this.state, all = people(this.data()), one = S.pick.length === 1 ? all.find((p) => p.id === S.pick[0]) : null;
     const { from, to } = this.span(), today = limaToday(), lo = addD(today, -89);
     const pl = !S.pick.length ? 'Personas' : one ? one.alias || one.email || one.short : pickCount(S.pick.length);
-    const cohorts = this.cohorts(), pm = new Map(all.map((p) => [p.id, p]));
+    const pm = new Map(all.map((p) => [p.id, p]));
     const step = (act, n, l, off) => `<button class="dstep" data-act="${act}" data-n="${n}" aria-label="${l}" title="${l}"${off ? ' disabled' : ''}>${svg(n < 0 ? 'left' : 'right', 16)}</button>`;
     return {
-      // Con personas elegidas, ningún botón de audiencia queda marcado.
-      aud: this.seg('aud', 'Audiencia', Object.entries(LBL.aud), S.pick.length ? null : S.aud),
-      pick: `<button class="pick-btn${S.pick.length ? ' has' : ''}" data-act="pick" aria-haspopup="dialog" title="Ver sólo a las personas que elijas">${svg('users', 16)}<span>${esc(pl)}</span></button>`,
-      range: (short) => this.seg('range', 'Rango', short ? [[1, 'Hoy'], [7, '7 d'], [30, '30 d'], [90, '90 d']] : [[1, 'Hoy'], [7, '7 d|ías'], [30, '30 d|ías'], [90, '90 d|ías']], S.range),
-      dates: (act) => `<div class="dates">${sec.asOf ? step('cut', -1, 'Día anterior', to <= lo) : step('shift', -1, 'Rango anterior', from <= lo)}<button class="date-btn${S.range === 'custom' ? ' has' : ''}" data-act="${act}"${act === 'dates' ? ` aria-haspopup="true" aria-expanded="${!!this.pop}"` : ' data-open="1"'}>${svg('calendar', 16)}<span>${esc(sec.asOf ? 'Corte al ' + fd(to) : from === to ? fd(to) : fd(from) + ' – ' + fd(to))}</span>${svg('down', 14)}</button>${sec.asOf ? step('cut', 1, 'Día siguiente', to >= today) : step('shift', 1, 'Rango siguiente', to >= today)}</div>`,
+      groups: this.popHtml('aud-g'), refs: this.popHtml('aud-r'),
+      pick: `<button class="pick-btn people${S.pick.length ? ' has' : ''}" data-act="pick" aria-haspopup="dialog" aria-label="Personas: ${esc(S.pick.length ? pl : 'todas')}" title="Ver sólo a las personas que elijas">${svg('users', 16)}<span>${esc(pl)}</span></button>`,
+      dates: `<div class="dates">${sec.asOf ? step('cut', -1, 'Día anterior', to <= lo) + this.popHtml('cut') + step('cut', 1, 'Día siguiente', to >= today) : step('shift', -1, 'Rango anterior', from <= lo) + this.popHtml('range') + step('shift', 1, 'Rango siguiente', to >= today)}</div>`,
       by: sec.id === 'hipotesis' ? this.seg('by', 'Desglose', Object.entries(LBL.by), S.by) : '',
-      cohort: PEOPLE_SECTIONS.includes(sec.id) && cohorts.length ? `<select class="sel${S.cohort ? ' has' : ''}" data-ch="cohort" aria-label="Grupo de prueba"><option value="">Todos los grupos</option>${cohorts.map((c) => `<option${c === S.cohort ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select>` : '',
       // Las personas elegidas, como fichas que se quitan de a una.
       chips: S.pick.length ? `<div class="pick-chips">${S.pick.slice(0, 8).map((id) => { const p = pm.get(id); return `<button class="pchip" data-act="p-drop" data-id="${esc(id)}" title="Quitar">${esc(p ? p.alias || p.email || p.short : String(id).slice(0, 8))}${svg('close', 12)}</button>`; }).join('')}${S.pick.length > 8 ? `<span class="pchip more">+${S.pick.length - 8}</span>` : ''}</div>` : '',
       // Siempre ocupa su lugar: si apareciera y desapareciera, la barra saltaría.
-      dirty: !!(this.activeFilters() || (sec.asOf ? to < today || S.by !== 'persona' : !sec.fixed && S.range !== 30)),
+      dirty: !!(this.activeFilters() || (sec.asOf ? to < today || S.by !== 'persona' : !sec.fixed && S.range !== RANGE0)),
     };
   }
   // Barra de filtros del escritorio: una sola fila que se queda arriba al bajar.
   filterBar(sec) {
     if (sec.noAud) return '';
     const f = this.filterParts(sec);
-    return `<div class="fbar${f.cohort ? ' tight' : ''} anim" style="--i:1"><div class="fbar-row"><div class="fgrp">${f.aud}${f.pick}${f.cohort}</div><div class="fgrp end">${sec.fixed ? `<span class="fixed-note">${svg('clock', 14)}Esta sección no usa el rango</span>` : (sec.asOf ? '' : f.range(false)) + f.dates('dates')}<button class="round sm" data-act="reset" title="Restablecer filtros" aria-label="Restablecer filtros"${f.dirty ? '' : ' disabled'}>${svg('undo', 15)}</button><button class="round sm" data-act="share" title="Copiar enlace a esta vista" aria-label="Copiar enlace a esta vista">${svg('link', 15)}</button><div class="dt-pop${this.pop ? ' open' : ''}" data-pop role="group" aria-label="Elegir fechas">${this.pop ? this.datesBox() : ''}</div></div></div>${f.by || f.chips ? `<div class="fbar-row sub">${f.by ? `<span class="fl">Desglose</span>${f.by}` : ''}${f.chips}</div>` : ''}</div>`;
+    return `<div class="fbar anim" style="--i:1"><div class="fbar-row"><div class="fgrp">${f.groups}${f.refs}${f.pick}</div><div class="fgrp end">${sec.fixed ? `<span class="fixed-note">${svg('clock', 14)}Esta sección no usa el rango</span>` : f.dates}<button class="round sm" data-act="reset" title="Restablecer filtros" aria-label="Restablecer filtros"${f.dirty ? '' : ' disabled'}>${svg('undo', 15)}</button><button class="round sm" data-act="share" title="Copiar enlace a esta vista" aria-label="Copiar enlace a esta vista">${svg('link', 15)}</button></div></div>${f.by || f.chips ? `<div class="fbar-row sub">${f.by ? `<span class="fl">Desglose</span>${f.by}` : ''}${f.chips}</div>` : ''}</div>`;
   }
-  // En el celular: rango y fechas a la vista; lo demás, en la hoja «Filtros».
+  // En el celular: las fechas a la vista; lo demás, en la hoja «Filtros».
   filterBarM(sec) {
     if (sec.noAud) return '';
     const f = this.filterParts(sec), n = this.activeFilters();
-    const btn = `<button class="m-fbtn${n ? ' has' : ''}" data-act="fsheet" data-open="1" aria-haspopup="dialog">${svg('sliders', 16)}<span>${sec.fixed ? 'Audiencia' : 'Filtros'}</span>${n ? `<b>${n}</b>` : ''}</button>`;
-    return `<div class="m-pad m-ctl anim" style="--i:1"><div class="m-ctl-row">${sec.fixed || sec.asOf ? '' : f.range(true)}${sec.asOf ? f.dates('fsheet') : ''}${btn}</div>${sec.fixed || sec.asOf ? '' : f.dates('fsheet')}${f.chips}</div>`;
+    const btn = `<button class="m-fbtn${n ? ' has' : ''}" data-act="fsheet" data-open="1" aria-haspopup="dialog">${svg('sliders', 16)}<span>Filtros</span>${n ? `<b>${n}</b>` : ''}</button>`;
+    return `<div class="m-pad m-ctl anim" style="--i:1"><div class="m-ctl-row">${sec.fixed ? '' : f.dates}${btn}</div>${f.chips}</div>`;
   }
   filterSheet(sec) {
     if (sec.noAud) return '';
@@ -1079,7 +1092,7 @@ class App {
       <div class="m-sheet m-filters${o ? ' open' : ''}" data-sheet="filters" role="dialog" aria-modal="true" aria-label="Filtros"${o ? '' : ' inert'}>
         <div class="m-grabber"></div>
         <div class="m-sheet-head"><div class="m-sheet-title">Filtros</div><button class="m-done" data-act="fsheet" data-open="0">Listo</button></div>
-        ${grp('Audiencia', f.aud + f.pick + f.chips)}${grp('Grupo de prueba', f.cohort)}${grp('Desglose', f.by)}${sec.fixed ? '' : grp(sec.asOf ? 'Fecha de corte' : 'Fechas', this.datesBox())}
+        ${grp('A quién se mira', f.groups + f.refs + f.pick + f.chips)}${grp('Desglose', f.by)}
         <div class="m-sheet-actions"><button class="m-btn" data-act="share">Copiar enlace</button><button class="m-btn" data-act="reset"${f.dirty ? '' : ' disabled'}>Restablecer</button></div>
       </div>`;
   }
@@ -1318,13 +1331,12 @@ function pickList(hits, sel) {
   const max = 300;
   return `<div class="pick-list">${hits.slice(0, max).map((p) => { const on = sel.has(p.id); return `<button class="pk${on ? ' on' : ''}" data-act="p-toggle" data-id="${esc(p.id)}" role="checkbox" aria-checked="${on}">
       <span class="pk-box">${svg('check', 14)}</span>
-      <span class="pk-main"><span class="pk-title"><code>${esc(p.short)}</code>${p.alias ? `<b>${esc(p.alias)}</b>` : ''}${p.tester ? '<span class="pk-tag">Tester</span>' : ''}</span><span class="pk-sub">${esc([p.email, p.persona, p.iphone, p.channel ? lab('channel', p.channel) : ''].filter(Boolean).join(' · ') || '—')}</span></span>
+      <span class="pk-main"><span class="pk-title"><code>${esc(p.short)}</code>${p.alias ? `<b>${esc(p.alias)}</b>` : ''}${p.group !== NONE ? `<span class="pk-tag" style="--c:${p.gc}"><i></i>${esc(p.glabel)}</span>` : ''}</span><span class="pk-sub">${esc([p.email, p.persona, p.iphone, p.channel ? lab('channel', p.channel) : ''].filter(Boolean).join(' · ') || '—')}</span></span>
       <span class="pk-days">${esc(p.last ? fd(p.last) : '')}</span>
     </button>`; }).join('')}</div>${hits.length > max ? `<div class="rr-more">Mostrando ${max} de ${hits.length}. Afina la búsqueda.</div>` : ''}`;
 }
 // Las que se arman persona por persona (v22): cambian con la audiencia también con los datos de ejemplo.
 const PEOPLE_SECTIONS = ['hipotesis', 'testers', 'monitoreo'];
-let rosterQ = '';
 
 function renderKpi(k, i, mobile) {
   const def = guideDef(k.label), ic = kIcon(k.label), c = k.cmp;
@@ -1598,11 +1610,7 @@ function renderBody(c, mobile, full) {
       ${c.items.length ? `<div class="tl-list">${c.items.map((m) => msItem(m, true)).join('')}</div>` : '<div class="empty">Nada con estos filtros.</div>'}</div>`;
   }
   if (t === 'roster') {
-    const tf = c.people.filter((p) => p.channel === 'TestFlight' && !p.tester).length;
-    return `<div class="roster">
-      <div class="roster-tools"><input class="roster-q" type="search" data-q value="${esc(rosterQ)}" placeholder="Busca por ID, correo, alias o persona" aria-label="Buscar instalación">${tf ? `<button class="pill ghost" data-act="mark-tf">Marcar ${tf} de TestFlight</button>` : ''}</div>
-      <div data-rlist>${rosterList(c)}</div>
-    </div>`;
+    return rosterCard(c, APP);
   }
   return '';
 }
@@ -1625,22 +1633,6 @@ function mobileTable(c, trs, heat, cbar) {
   return `<div class="mtable">${trs.map((tr) => `<details class="mtr"><summary class="mtr-s">${main(tr)}<span class="mtr-2">${two.map((j) => esc(cols[j].label + ' ') + txt(tr.cells[j])).join(' · ')}</span></summary><div class="mtr-fields">${others.map((j) => { const td = tr.cells[j]; return `<div class="${cols[j].align === 'left' ? 'wide' : ''}" style="${heat(td).slice(1)}"><span>${esc(cols[j].label)}</span>${txt(td)}${cbar(td)}</div>`; }).join('')}</div></details>`).join('')}</div>`;
 }
 
-// Las filas de la lista de instalaciones que coinciden con la búsqueda.
-function rosterList(c) {
-  const q = fold(rosterQ.trim());
-  const hit = c.people.filter((p) => !q || [p.id, p.alias, p.email, p.persona, p.cohort, p.iphone].some((v) => fold(v).includes(q)));
-  const max = 200;
-  if (!c.people.length && c.total) return '<div class="empty">Ninguna instalación con los filtros elegidos.</div>';
-  if (!c.people.length) return `<div class="empty">Todavía no hay instalaciones. Corre sql/altanto_analytics_v22_testers.sql y toca Actualizar.</div>`;
-  if (!hit.length) return `<div class="empty">Ninguna instalación coincide con «${esc(rosterQ)}»</div>`;
-  return `<div class="rr-list">${hit.slice(0, max).map((p) => `<div class="rr${p.tester ? ' on' : ''}">
-      <button class="chk${p.tester ? ' on' : ''}" data-act="t-toggle" data-id="${esc(p.id)}" role="switch" aria-checked="${p.tester}" aria-label="Tester ${esc(p.short)}"><i></i></button>
-      <div class="rr-main"><div class="rr-title"><code>${esc(p.short)}</code>${p.alias ? `<b>${esc(p.alias)}</b>` : `<span class="rr-muted">${p.tester ? 'Sin alias' : 'No tester'}</span>`}</div><div class="rr-sub">${esc([p.email, p.persona, p.iphone, p.channel, p.cohort].filter(Boolean).join(' · ') || '—')}</div></div>
-      <div class="rr-days">${esc(fd(p.first))} → ${esc(fd(p.last))}<small>${esc(N(p.days))} días con datos</small></div>
-      <div class="rr-act"><button class="icon-btn" data-act="only" data-id="${esc(p.id)}" title="Ver sólo a esta persona en todo el panel" aria-label="Ver sólo a ${esc(p.alias || p.short)}">${svg('eye', 16)}</button><button class="pill ghost small" data-act="t-edit" data-id="${esc(p.id)}">Editar</button></div>
-    </div>`).join('')}</div>${hit.length > max ? `<div class="rr-more">Mostrando ${max} de ${hit.length}. Busca por el inicio del ID para encontrar a alguien.</div>` : ''}`;
-}
-
 // Perfil y encuesta de una instalación, en la misma hoja del detalle.
 function renderEditor(p, opts) {
   const s = p.s || {};
@@ -1660,8 +1652,8 @@ function renderEditor(p, opts) {
         <div class="fsec">Perfil</div>
         <div class="fgrid">
           ${fld('Alias', inp('alias', 'text', ' maxlength="40" placeholder="Un alias, no el nombre completo"'))}
-          <label class="fld fchk"><input type="checkbox" name="is_tester"${p.tester || !p.saved ? ' checked' : ''}><span>Es tester</span></label>
-          ${fld('Grupo de prueba', inp('cohort', 'text', ' list="dl-cohort" maxlength="40" placeholder="Prueba 1"'))}
+          ${fld('Grupo', `<select name="grupo"><option value="">Sin clasificar</option>${opts.groups.map((g) => `<option value="${esc(g.id)}"${g.id === p.group ? ' selected' : ''}>${esc(g.label)}</option>`).join('')}</select>`)}
+          ${fld('Recomendado por', `<select name="recommended_by"><option value="">—</option>${opts.refs.map((r) => `<option value="${esc(r.id)}"${r.id === p.ref ? ' selected' : ''}>${esc(r.label)}</option>`).join('')}</select>`)}
           ${fld('Día 1 de su prueba', inp('test_start', 'date'), '')}
           ${fld('Edad', inp('age', 'number', ' min="10" max="100" step="1" inputmode="numeric"'))}
           ${fld('Género', sel('gender', Object.entries(LBL.gender)))}
@@ -1682,7 +1674,7 @@ function renderEditor(p, opts) {
           ${fld('H6 · Si la app dejara de existir…', sel('s_fatal', Object.entries(LBL.fatal)))}
           ${fld('H7 · ¿Habló de la app o la recomendó?', yn('s_recommended'))}
         </div>
-        ${dl('dl-cohort', opts.cohort)}${dl('dl-persona', opts.persona)}
+        ${dl('dl-persona', opts.persona)}
         <div class="dlg-err" data-err role="alert"></div>
         <div class="factions"><button type="button" class="pill ghost" data-act="t-close">Cancelar</button><button type="button" class="pill primary" data-act="t-save">Guardar</button></div>
       </form>
@@ -1734,11 +1726,11 @@ function renderMsEditor(m, cohorts) {
       </div>
       <form class="dlg-body" data-mform onsubmit="return false">
         <div class="fgrid">
-          ${fld('Qué pasó', `<input name="title" type="text" required maxlength="200" value="${v('title')}" placeholder="Llamada con 5 testers de Prueba 1">`, 'wide')}
+          ${fld('Qué pasó', `<input name="title" type="text" required maxlength="200" value="${v('title')}" placeholder="Llamada con 5 de Testers 1">`, 'wide')}
           ${fld('Tipo', `<select name="kind">${MKIND_MANUAL.map((k) => `<option value="${k}"${(m.kind || 'other') === k ? ' selected' : ''}>${esc(mkLab(k))}</option>`).join('')}</select>`)}
           ${fld('Fecha', `<input name="day" type="date" required value="${v('day')}">`)}
           ${fld('Hasta (si dura varios días)', `<input name="end_day" type="date" value="${v('end')}">`)}
-          ${fld('Grupo de testers', `<input name="cohort" type="text" list="dl-mcohort" maxlength="40" value="${v('cohort')}" placeholder="Prueba 1">`)}
+          ${fld('Grupo de testers', `<input name="cohort" type="text" list="dl-mcohort" maxlength="40" value="${v('cohort')}" placeholder="Testers 1">`)}
           ${fld('Versión de la app', `<input name="version" type="text" maxlength="20" value="${v('version')}" placeholder="3.8.4">`)}
           ${fld('Enlace', `<input name="link" type="url" maxlength="500" value="${v('link')}" placeholder="https://miro.com/…">`)}
           ${fld('Notas: qué aprendimos o decidimos', `<textarea name="notes" rows="4" maxlength="2000">${v('notes')}</textarea>`, 'wide')}
@@ -1781,4 +1773,5 @@ function guideBody(st) {
   return html || `<div class="empty">Nada coincide con «${esc(st.q)}».</div>`;
 }
 
+Object.assign(App.prototype, FILTROS);
 new App(document.getElementById('app'));

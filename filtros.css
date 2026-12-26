@@ -1,0 +1,82 @@
+/* Filtros: desplegables, selector de fechas y lista de Testers (js/filtros.js). */
+.card:has(.pop){z-index:5;}
+.popw{position:relative;min-width:0;}
+.pop-btn{max-width:330px;}
+.pop-btn>span{min-width:0;}
+.pop-btn b{font-weight:500;color:var(--text);}
+.pop-btn em{font-style:normal;font-weight:400;color:var(--text2);margin-left:4px;}
+.pop-btn[aria-expanded="true"]{color:var(--text);border-color:var(--sep2);}
+.pop-btn.on{background:color-mix(in srgb,var(--c-orange) 13%,var(--card));border-color:color-mix(in srgb,var(--c-orange) 45%,transparent);}
+.pop-btn svg{flex-shrink:0;}
+.pop-chev{width:7px;height:7px;flex-shrink:0;border-right:1.6px solid currentColor;border-bottom:1.6px solid currentColor;transform:translateY(-2px) rotate(45deg);opacity:.7;transition:transform .2s;}
+.pop-btn[aria-expanded="true"] .pop-chev{transform:translateY(1px) rotate(-135deg);}
+.pop{position:absolute;right:0;top:calc(100% + 8px);z-index:10;width:300px;box-sizing:border-box;padding:12px;border-radius:22px;background:var(--sheet);border:1px solid var(--sep2);box-shadow:var(--pop);display:flex;flex-direction:column;gap:8px;text-align:left;}
+.pop.in{animation:drop .2s var(--ease);}
+.fgrp:not(.end) .pop{right:auto;left:0;}
+.popw[data-popw="range"] .pop{width:372px;}
+.po-list{display:flex;flex-direction:column;}
+.po-item{display:flex;align-items:center;gap:10px;width:100%;padding:8px;border-radius:12px;font-size:14px;text-align:left;color:var(--text);}
+.po-item:hover:not(:disabled){background:var(--sel);}
+.po-item:disabled{opacity:.45;cursor:default;}
+.po-item i{width:9px;height:9px;border-radius:50%;flex-shrink:0;}
+.po-item small{margin-left:auto;font-size:12.5px;color:var(--text2);font-variant-numeric:tabular-nums;}
+.po-item .pk-box,.rr-chk .pk-box{width:20px;height:20px;flex-shrink:0;}
+.po-item.on .pk-box,.rr-chk.on .pk-box{background:var(--accent);border-color:transparent;color:var(--on-accent);}
+.po-item.on .pk-box svg,.rr-chk.on .pk-box svg{transform:none;}
+.po-pre{display:flex;flex-wrap:wrap;gap:4px;}
+.po-pre .aud-pre{background:var(--sel);padding:5px 11px;}
+.po-pre .aud-pre.on{background:var(--c-ink);color:var(--bg);}
+.po-note{font-size:12.5px;color:var(--text2);padding:0 8px;}
+.po-foot{display:flex;justify-content:flex-end;gap:8px;}
+.po-seg button{flex:1;padding:8px 6px;font-size:13px;}
+.po-ranges{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;}
+.po-ranges button{padding:9px 4px;border-radius:12px;font-size:13px;color:var(--text2);background:var(--sel);transition:background .18s,color .18s;}
+.po-ranges button:hover{color:var(--text);}
+.po-ranges button.on{background:var(--c-ink);color:var(--bg);}
+.po-rel{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--text2);padding:4px 2px 4px 8px;}
+.po-rel input,.po-abs input{font:inherit;font-size:14px;color:var(--text);background:var(--elev);border:1px solid var(--sep2);border-radius:12px;padding:8px 10px;box-sizing:border-box;min-width:0;}
+.po-rel input{width:62px;}
+.po-rel .sel{height:38px;border-radius:12px;padding:0 8px;flex:1;}
+.po-abs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;}
+.po-abs label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--text2);}
+.po-abs label:only-child,.po-abs .po-item{grid-column:1/-1;}
+.po-now{font-size:14px;color:var(--text);padding:9px 10px;border-radius:12px;background:var(--sel);}
+.po-auto{border-top:1px solid var(--sep);border-radius:0;padding-top:12px;}
+
+/* Lista de Testers */
+.roster-tools .pop-btn{height:42px;padding:0 16px;max-width:260px;}
+.ro-starts{display:flex;align-items:center;gap:4px;flex-wrap:wrap;font-size:12.5px;color:var(--text2);}
+.ro-starts>span{margin-right:4px;}
+.ro-starts .pop-btn{height:30px;padding:0 10px;font-size:12px;background:none;gap:6px;}
+.ro-starts .pop-btn:hover{background:var(--sel);}
+.ro-starts .pop-chev{display:none;}
+.ro-starts .pop{width:240px;}
+.st-dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;}
+.ro-bar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-height:44px;font-size:13px;color:var(--text2);padding:0 4px;box-sizing:border-box;}
+.ro-bar.on{background:var(--sel);border-radius:16px;padding:4px 6px 4px 14px;color:var(--text);}
+.ro-bar .sel{height:36px;font-size:13px;}
+.ro-gap{flex:1;}
+.roster .rr{grid-template-columns:auto minmax(0,1fr) auto auto auto;}
+.rr.sel-on{background:var(--sel);border-radius:12px;}
+.rr-chk{display:grid;place-items:center;padding:6px 0 6px 4px;}
+
+/* Móvil: el desplegable ocupa el ancho de lo que lo contiene. */
+.m .m-ctl{position:relative;z-index:6;}
+.m .popw{position:static;}
+.m .pop,.m .popw[data-popw="range"] .pop,.m .ro-starts .pop{left:16px;right:16px;width:auto;top:auto;margin-top:6px;}
+.m .pop-btn{width:100%;max-width:none;}
+.m .roster-tools .popw{flex:1 1 40%;}
+.m .ro-starts{justify-content:flex-start;}
+.m .ro-starts .pop-btn{width:auto;}
+.m .m-ctl .dates .popw{flex:1;min-width:0;}
+.m .m-ctl .pop-btn{height:44px;justify-content:center;}
+.m .m-ctl .pop-btn em{display:none;}
+.m .fgrp:not(.end) .pop{left:16px;}
+/* En la hoja «Filtros» el desplegable se abre en su sitio, empujando lo de abajo. */
+.m .m-sheet .pop{position:static;margin-top:8px;box-shadow:none;}
+.m .m-sheet .pop-btn{height:46px;justify-content:space-between;}
+.m .po-item{padding:10px 8px;}
+.m .po-ranges button{padding:12px 4px;}
+.m .roster .rr{grid-template-columns:auto minmax(0,1fr) auto;}
+.m .rr > .rr-act{grid-column:3;grid-row:1;}
+.m .ro-bar .sel{flex:1 1 40%;}
