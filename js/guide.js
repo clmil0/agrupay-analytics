@@ -120,6 +120,17 @@ const GUIDE = {
       { t: 'Tipo de operación', d: 'Qué correo del banco se leyó: consumo con débito o crédito, en dólares, Yape o Plin enviado o recibido, transferencia, retiro, pago de servicios, débito automático, QR o devolución. Lo manda la app en cada lectura (movement_type); las versiones que todavía no lo mandan cuentan como «sin tipo».' },
     ],
   },
+  pantallas2: {
+    intro: 'Capturas de la app con el diseño de la 3.9 y cuánto se toca cada zona. Reemplaza a Pantallas para todo lo nuevo.',
+    how: ['Elige la pantalla arriba. «Toques» y «Personas» cambian lo que pinta el naranja.', 'Toca una zona o una fila para ver qué hace, cuánto se usa y lo siguiente que hace la gente.', '«Sin medir» no es que nadie la toque: la app todavía no manda ese toque.', 'Son pocas personas en la 3.9: tómalo como señal, no como conclusión.'],
+    terms: [
+      { t: 'Toques', d: 'Cuántas veces se usó esa zona. La misma acción repetida en menos de un segundo cuenta una vez.' },
+      { t: 'Personas', d: 'Instalaciones distintas que la usaron. Si una zona junta varias acciones, nadie se cuenta dos veces.' },
+      { t: 'Lo siguiente que hacen', d: 'La próxima acción de la misma sesión, si fue antes de 5 minutos.' },
+      { t: 's/d', d: 'Su evento ya está en el código, pero llega con el build siguiente al 42.' },
+      { t: 'Fuera de la captura', d: 'Toques que llegan desde una hoja, un menú o un estado que la captura no muestra.' },
+    ],
+  },
   pantallas: {
     intro: 'Cada pantalla de la app dibujada tal cual, con un mapa de calor de cuánto se toca cada pieza.',
     how: ['Elige la pantalla arriba (Resumen, Movimientos, Metas, Amigos o el «+»). Personas / Toques cambia lo que pinta el calor.', 'Toca una zona del teléfono o una fila del ranking para ver qué hace y qué pasó después.', 'Los embudos siguen la misma sesión justo después del toque; «en 5 minutos» es desde el toque.', '«s/d» es una pieza que se mide desde la build nueva de la app (rama analiticas-precisas): aparece en cuanto lleguen sus sesiones.'],
@@ -197,6 +208,18 @@ const GUIDE = {
       { t: 'Personas que corrigieron', d: 'Personas que le cambiaron al menos una categoría al motor en el rango.' },
       { t: 'Alta / Media / Vigilar', d: 'Alta: 2 personas o más y 20 % o más corregidas. Media: 10 % o más. Vigilar: el resto con alguna corrección.' },
       { t: 'Acuerdo', d: 'En candidatos para el directorio: de lo clasificado a mano, cuánto fue a la categoría más elegida.' },
+    ],
+  },
+  habitos: {
+    intro: 'Lo que más creció con el rediseño: Deudas, la Misión, la racha, el plan de Metas, Altantito y la liga.',
+    how: ['Los datos empiezan con el build que manda estos eventos: antes de ese día sale vacío, no en cero.', 'Las deudas se cuentan sólo del lado de quien cobra, para no contar dos veces el mismo pago.', 'Si la Misión se abandona mucho, mira los segundos por gasto: tandas largas cansan.', 'Compara Altantito con la Misión: si suben los minutos y no lo clasificado, distrae en vez de traer de vuelta.'],
+    terms: [
+      { t: 'Deudas nuevas', d: 'Veces que alguien repartió un gasto con una persona que no estaba en ese reparto.' },
+      { t: 'Pagos que cierran', d: 'Pagos registrados o confirmados que dejaron la deuda en cero.' },
+      { t: 'Misiones terminadas', d: 'De las Misiones cerradas, cuántas llegaron al final de la tanda.' },
+      { t: 'Rachas perdidas', d: 'Veces que la racha bajó desde la foto del día anterior. Puede salir un día tarde.' },
+      { t: 'Planes creados', d: 'Primer plan de Metas de cada persona. Rehacerlo no cuenta.' },
+      { t: 'Minutos en Altantito', d: 'Tiempo dentro del juego, sumando todos sus lugares.' },
     ],
   },
   suscripciones: {

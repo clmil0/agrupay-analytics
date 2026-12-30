@@ -1,0 +1,26 @@
+/* Sección Pantallas v2 (js/pantallas2.js), dentro de su shadow DOM y encima de pantallas.css. */
+.p2-tools{display:flex;flex-wrap:wrap;gap:10px;margin:-8px 0 14px}
+.kpi.hot b{white-space:normal;font-size:21px}
+.p2-main{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(300px,1fr);gap:clamp(18px,2.4vw,34px);align-items:start;margin-top:22px}
+.shots{display:grid;gap:18px;justify-content:center;position:sticky;top:72px}
+.shots.n1{grid-template-columns:minmax(0,350px)}
+.shots.n2{grid-template-columns:repeat(2,minmax(0,350px))}
+.shot{margin:0}
+.shot figcaption{text-align:center;color:var(--ink2);font-size:14px;margin-top:8px}
+.dev{position:relative;border-radius:9% / 4.2%;overflow:hidden;background:#11100f;box-shadow:0 0 0 1px var(--line),0 24px 50px -30px rgba(0,0,0,.6)}
+.dev img{display:block;width:100%;height:auto}
+.z{position:absolute;padding:0;border:0;border-radius:12px;background:color-mix(in srgb,#ff5a1f calc(var(--h) * 100%),transparent);box-shadow:inset 0 0 0 1.5px rgba(255,140,90,.75);cursor:pointer;font:inherit;transition:background-color .25s}
+.z span{position:absolute;top:-7px;right:-4px;background:#b93a14;color:#fff;font-size:11px;font-weight:700;line-height:1;padding:4px 6px;border-radius:999px;white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,.4)}
+.z.lo span{background:#f4f1ea;color:#17171a}
+.z.nd{background:transparent;box-shadow:none;border:1.5px dashed rgba(255,255,255,.42)}
+.z.nd span{background:#2f2c29;color:#d8d2c7;font-weight:500}
+.z.bar span{top:-9px}
+.z:hover{box-shadow:inset 0 0 0 2.5px #ffb08f}
+.z.on{box-shadow:inset 0 0 0 3px #fff;z-index:2}
+.z.nd.on{border-color:#fff}
+.z:focus-visible{outline:3px solid #fff;outline-offset:1px;z-index:3}
+.det .o{color:var(--ink2);font-size:15px}
+.det h4{margin:14px 0 4px;font-size:14px;font-weight:500;color:var(--ink2)}
+.side .rk{width:100%}
+@container (max-width:980px){.p2-main{grid-template-columns:minmax(0,1fr)}.shots{position:static}}
+@container (max-width:560px){.shots.n2{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:82%;overflow-x:auto;scroll-snap-type:x mandatory;justify-content:start;padding:10px 2px}.shots.n2 .shot{scroll-snap-align:center}}

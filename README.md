@@ -35,6 +35,10 @@ de un administrador. Sin sesión muestra datos de ejemplo con la misma forma.
 | `sql/altanto_lectores_v30_control.sql` | `reader_detect()` cada hora con pg_cron y alertas por correo de casos nuevos en «Por revisar». |
 | `sql/altanto_lectores_v32_tipos.sql` | Lecturas por tipo de operación (`analytics_parser_types_daily`), «sin monto» por banco × tipo y aviso de tipos que la matriz no conoce. Se llena cuando la app mande `movement_type` en `email_parse`. |
 | `sql/altanto_caidas_v33.sql` | Caídas de banco: tabla `bank_outages`, funciones `outage_*` del panel (sólo administradores), `outage_active()` para la app y la cola de pushes `bank_outage_pushes`. Correr después de v26 de lectores. |
+| `sql/altanto_analytics_v34_habitos.sql` | Sección Deudas y hábito: `analytics_actions_daily`, `analytics_points_daily` y `analytics_look_latest`. También alimenta «Errores por motor» en Clasificación y las compras sin completar en Pro. |
+| `js/pantallas2.js`, `pantallas2.css`, `img/pantallas/` | Sección Pantallas v2: capturas de la 3.9 con cuánto se toca cada zona y qué se hace después. Las capturas salen del simulador con `-qaFakeData`; si cambia una pantalla, se recaptura y se ajustan sus zonas en `SCREENS`. |
+| `sql/altanto_analytics_v35_pantallas2.sql` | `analytics_screen_map(p_from, p_to, p_os)`: lo que dibuja Pantallas v2, en vivo, sólo de iPhone 3.9+ o Android 0.369+. |
+| `sql/altanto_analytics_v36_motores.sql` | «Clasificado automático» y la precisión suman el directorio de comercios y el contexto, que v16 dejaba fuera. |
 | `PROCEDIMIENTO_LECTORES.md` | Qué hacer con cada plantilla o banco no contemplado, plazos y revisión semanal. |
 | `manifest.webmanifest`, `icons/` | Ícono del panel, de la pestaña del navegador y de «Añadir a inicio». |
 
@@ -75,6 +79,11 @@ separado de la base de la app.
     la sección Pantallas. Sin ella, la sección muestra la foto del 30 de noviembre.
 12. Corre [`sql/altanto_analytics_v32_grupos_inicio.sql`](sql/altanto_analytics_v32_grupos_inicio.sql) (después de v30)
     para los grupos Testers 3 y Prueba y el inicio de cada grupo.
+13. Corre [`sql/altanto_analytics_v34_habitos.sql`](sql/altanto_analytics_v34_habitos.sql) (después de v30) para la
+    sección Deudas y hábito. Sale vacía hasta que llegue el build de la app que manda esos eventos.
+14. Corre [`sql/altanto_analytics_v35_pantallas2.sql`](sql/altanto_analytics_v35_pantallas2.sql) para Pantallas v2 y
+    [`sql/altanto_analytics_v36_motores.sql`](sql/altanto_analytics_v36_motores.sql) para que «Clasificado automático»
+    cuente todos los motores.
 
 La llave del panel es la **publicable**: sólo puede llamar `ingest_analytics`; leer exige una sesión
 que esté en `analytics_admins`. Nunca pongas aquí la `service_role`.

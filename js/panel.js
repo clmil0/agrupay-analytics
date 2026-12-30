@@ -15,7 +15,9 @@ const SECTIONS = [
   { id: 'bitacora', label: 'Bitácora', desc: 'Calendario de lo que hacemos: grupos de testers, versiones, conversaciones y cambios, y cómo se movieron las métricas antes y después.', fixed: true, noAud: true },
   { id: 'activacion', label: 'Activación y retención', desc: 'Onboarding por cohorte, hitos y retención D1 / D7 / D30.' },
   { id: 'uso', label: 'Uso', desc: 'Pantallas, toques, navegación y funciones.' },
-  { id: 'pantallas', label: 'Pantallas', desc: 'Resumen, Movimientos, Metas, Amigos y el «+» dibujados como en la app: cuánto se toca cada pieza, qué pasa después y cómo terminan las sesiones.', own: true },
+  { id: 'pantallas2', label: 'Pantallas v2', desc: 'Capturas de la app con el diseño nuevo y, encima, cuánto se toca cada zona y qué se hace después.', own: true },
+  { id: 'pantallas', label: 'Pantallas (diseño anterior)', desc: 'El diseño de la 3.8: Resumen, Movimientos, Metas, Amigos y el «+» dibujados como en la app: cuánto se toca cada pieza, qué pasa después y cómo terminan las sesiones.', own: true },
+  { id: 'habitos', label: 'Deudas y hábito', desc: 'Si la app ayuda a cobrar, si la Misión y la racha crean costumbre, si el plan de Metas se cumple y cuánto se queda la gente en Altantito.' },
   { id: 'correo', label: 'Motor de correo', desc: 'Lectores por banco, lecturas, latencia y cuentas conectadas.' },
   { id: 'lectores', label: 'Lectores', desc: 'Qué movimientos de cada banco lee la app, qué está pendiente y los casos por revisar: bancos que cambiaron el formato, bancos nuevos y plantillas que ningún lector entiende.', fixed: true, noAud: true, own: true },
   { id: 'caidas', label: 'Caídas de banco', desc: 'Cuando un banco deja de mandar correos: anunciarlo en la app, avisar por push a quien usa ese banco y cerrarlo cuando vuelve.', fixed: true, noAud: true, own: true },
@@ -34,7 +36,7 @@ const LBL = {
   src: { icon: 'Ícono', notification: 'Notificación', link: 'Widget / Atajos', invite: 'Invitación' },
   step: { slide_1: 'Pantalla 1', slide_2: 'Pantalla 2', slide_3: 'Pantalla 3', login: 'Inicio de sesión', connect_tapped: 'Tocó conectar', connected: 'Conectó el correo', restore_offered: 'Se ofreció restaurar', history: 'Historial', reading: 'Leyendo', no_account: 'Sin cuenta', finished: 'Terminó' },
   ms: { first_movement: 'Primer movimiento', first_email_movement: 'Primer movimiento del correo', first_classification: 'Primera clasificación', first_rule: 'Primera regla', first_friend: 'Primer amigo' },
-  engine: { rule: 'Regla de comercio', keyword: 'Palabra clave', directory: 'Directorio de comercios', voice: 'Voz', recurring: 'Recurrente', usuario: 'Usuario' },
+  engine: { rule: 'Regla de comercio', keyword: 'Palabra clave', directory: 'Directorio de comercios', context: 'Contexto', voice: 'Voz', recurring: 'Recurrente', usuario: 'Usuario' },
   sugg: { rule: 'Regla', root: 'Raíz', catalog: 'Catálogo' },
   pro: { history: 'Historial', ai: 'Asistente IA', alerts: 'Alertas', cloud: 'Nube', sync: 'Sincronización', themes: 'Temas', profile: 'Perfil', general: 'General' },
   // Ids de reader_movement_types (sql/altanto_lectores_v26.sql): lo que manda la app en email_parse.movement_type.
@@ -49,7 +51,14 @@ const LBL = {
   level: { detected: 'Detectada', suggested: 'Sugerida' },
   cadence: { weekly: 'Semanal', monthly: 'Mensual', yearly: 'Anual' },
   ctrl: { 'movements.month': 'Mes', 'movements.accounts': 'Tus cuentas', 'movements.earlier': 'Meses anteriores', 'movements.penguin': 'Pingüino', 'movements.classify': 'Clasificar ›' },
-  notif: { imported: 'Importados', payment_reminder: 'Recordatorio de pago', debt_reminder: 'Recordatorio de deuda', recurring: 'Recurrente', budget: 'Presupuesto', category_limit: 'Límite de categoría', other: 'Otro' },
+  notif: { imported: 'Importados', payment_reminder: 'Recordatorio de pago', debt_reminder: 'Recordatorio de deuda', recurring: 'Recurrente', budget: 'Presupuesto', category_limit: 'Límite de categoría', daily_summary: 'Resumen del día', payment_claim: 'Dice que ya te pagó', chat_message: 'Mensaje de chat', friend_joined: 'Un amigo se unió', debt_detected: 'Pago detectado', debt_paid: 'Deuda pagada', debt_received: 'Pago recibido', reminder_failed: 'Recordatorio sin enviar', other: 'Otro' },
+  debt: { created: 'Creada', reminded: 'Recordada', paid: 'Pagada', claimed: '«Ya le pagué»', confirmed: 'Pago confirmado', rejected: '«No me llegó»', forgiven: 'Perdonada', removed: 'Ya no cobrarle', reopened: 'Vuelta a cobrar', undone: 'Pago deshecho' },
+  prompt: { shown: 'Mostrado', paid: '«Ya le pagué»', later: '«Más tarde»', closed: 'Ya estaba saldada', failed: 'No se pudo avisar' },
+  points: { classified: 'Clasificar', close: 'Cerrar el día', goal: 'Metas', week: 'Semana completa', month: 'Mes completo', cash: 'Anotar efectivo', detail: 'Etiquetar o detallar', payment: 'Pagos', other: 'Otros' },
+  goalstep: { income: 'Ingreso', save: 'Cuánto apartar', fixed: 'Pagos fijos', review: 'Repaso' },
+  medal: { oro: 'Oro', plata: 'Plata', bronce: 'Bronce', none: 'Se pasó' },
+  tito: { outside: 'Isla', inside: 'Casa', snow: 'Nieve', underwater: 'Bajo el agua', duoPond: 'Poza de dos', greenhouse: 'Invernadero', abyss: 'Abismo' },
+  buy: { cancelled: 'Cancelada', pending: 'Pendiente', failed: 'Falló', restored: 'Restaurada', nothing_to_restore: 'Nada que restaurar' },
   unlock: { ok: 'Correcto', cancelled: 'Cancelado', not_recognized: 'No reconocido', lockout: 'Bloqueado' },
   channel: { testflight: 'TestFlight', appstore: 'App Store', development: 'Xcode', android: 'Android', android_dev: 'Android (debug)' },
   gender: { f: 'Mujer', m: 'Hombre', otro: 'Otro' },
@@ -214,12 +223,39 @@ function makeDemo() {
     if (r() < 0.25) push('analytics_accounts_daily', { day, event: 'account_connect_failed', provider: 'microsoft', reason: 'token_exchange', origin: null, events: 1, installs: 1 });
     if (r() < 0.3) push('analytics_accounts_daily', { day, event: 'account_disconnected', provider: 'google', reason: r() < 0.6 ? 'revoked' : 'user', origin: null, events: 1, installs: 1 });
     const ex = emails * 0.8, ar = Math.round(ex * (0.38 + i * 0.001)), ak = Math.round(ex * 0.18), tp = Math.round(ex - ar - ak), av = ri(1, 5), arc = ri(0, 3), mp = Math.round(tp * 0.6);
-    push('analytics_auto_vs_manual_daily', { day, auto_rule: ar, auto_keyword: ak, auto_voice: av, auto_recurring: arc, to_pending: tp, manual_entry: ri(3, 10), manual_from_pending: mp, pct_auto: Math.round(1000 * (ar + ak + av + arc) / (ar + ak + av + arc + mp)) / 10 });
+    push('analytics_auto_vs_manual_daily', { day, auto_rule: ar, auto_keyword: ak, auto_directory: ak * 2, auto_context: Math.round(ak * 0.2), auto_voice: av, auto_recurring: arc, to_pending: tp, manual_entry: ri(3, 10), manual_from_pending: mp, pct_auto: Math.round(1000 * (ar + ak + av + arc) / (ar + ak + av + arc + mp)) / 10 });
     const pm = Math.max(3, 14 - i * 0.04 + r() * 2);
     push('analytics_pending_backlog_daily', { day, installs: Math.round(dau * 0.9), avg_pending_month: Math.round(pm * 10) / 10, p50_pending_month: Math.round(pm * 0.7), p90_pending_month: Math.round(pm * 2.6), avg_pending_total: Math.round(pm * 2.2 * 10) / 10, pct_month_pending: Math.round(pm * 2.1 * 10) / 10 });
     [['pending_suggestion', 0.4], ['pending_sheet', 0.25], ['detail', 0.15], ['bulk', 0.1], ['bulk_suggestions', 0.07], ['selection', 0.03]].forEach(([via, w]) => { const m = jit(mp * w * 1.1, 0.25); push('analytics_classification_daily', { day, via, category: 'varios', actions: Math.max(1, Math.round(m * 0.7)), movements: m, from_pending: Math.round(m * 0.85), reclassified: Math.round(m * 0.1), with_rule: Math.round(m * 0.3), installs: Math.max(1, Math.round(m * 0.4)) }); });
     [['form', 0.5], ['quick', 0.2], ['voice', 0.15], ['siri', 0.05], ['recurring', 0.08], ['form_locked', 0.02]].forEach(([source, w]) => push('analytics_movements_created_daily', { day, source, kind: 'expense', movements: jit(dau * 0.12 * w * 4, 0.3), installs: jit(dau * 0.1 * w * 4, 0.3) }));
     [['pending', 0.6], ['bulk', 0.2], ['detail', 0.15], ['add_form', 0.05]].forEach(([origin, w]) => push('analytics_rules_daily', { day, origin, rules: jit(dau * 0.18 * w, 0.4), installs: jit(dau * 0.1 * w, 0.4) }));
+    // Deudas y hábito (v34).
+    {
+      const act = (event, a, n, o) => n > 0 && push('analytics_actions_daily', Object.assign({ day, event, a, b: null, span: null, n, installs: Math.max(1, Math.round(n * 0.7)), qty: null, secs: null, hits: 0 }, o));
+      const debts = jit(dau * 0.12, 0.3);
+      act('debt_action', 'created', debts, { b: 'owed_to_me', qty: Math.round(debts * 1.6) });
+      act('debt_action', 'reminded', jit(debts * 0.5, 0.4), { b: 'owed_to_me' });
+      [['0', 0.12], ['1', 0.14], ['2-3', 0.16], ['4-7', 0.12], ['8-14', 0.07], ['15-30', 0.04], ['31+', 0.02]].forEach(([span, w]) => { const n = jit(debts * w, 0.6); act('debt_action', 'paid', n, { b: 'owed_to_me', span, hits: Math.round(n * 0.85) }); });
+      act('debt_action', 'claimed', jit(debts * 0.3, 0.4), { b: 'i_owe', span: '1' });
+      act('debt_action', 'confirmed', jit(debts * 0.25, 0.4), { b: 'owed_to_me', span: '1' });
+      act('debt_action', 'forgiven', ri(0, 1), { b: 'owed_to_me', span: '15-30' });
+      const pr = jit(dau * 0.08, 0.3); act('debt_prompt', 'shown', pr); act('debt_prompt', 'paid', Math.round(pr * 0.35)); act('debt_prompt', 'later', Math.round(pr * 0.5));
+      const ms = jit(dau * 0.22, 0.2), me = Math.round(ms * 0.92);
+      act('mission_started', null, ms, { qty: ms * 9 });
+      act('mission_ended', 'batch', me, { qty: me * 7, secs: me * 48, hits: Math.round(me * 0.62) });
+      act('habit_snapshot', 'true', dau, { installs: dau, qty: dau * ri(4, 6), hits: Math.round(dau * 0.58) });
+      act('streak_lost', null, ri(0, 5), { qty: ri(3, 20) });
+      act('goal_created', 'saver', ri(0, 2)); act('goal_created', 'custom', ri(0, 1));
+      act('goal_setup_abandoned', ['income', 'save', 'fixed', 'review'][ri(0, 3)], ri(0, 2));
+      if (day.endsWith('-01')) [['oro', 4, 1], ['plata', 5, 1], ['bronce', 3, 1], ['none', 7, 0]].forEach(([m, n, h]) => act('goal_month_closed', m, n, { hits: h * n }));
+      [['outside', 380], ['inside', 210], ['snow', 90], ['underwater', 60]].forEach(([p, s]) => { const n = jit(dau * 0.07, 0.4); act('tito_place', p, n, { secs: n * s }); });
+      act('league_move', 'down', ri(0, 4), { qty: 4 }); act('league_move', 'up', ri(0, 4), { qty: 4 });
+      act('pro_purchase_result', ['cancelled', 'cancelled', 'pending', 'failed', 'restored'][ri(0, 4)], ri(0, 1));
+      act('directory_backfilled', null, ri(0, 3), { qty: ri(4, 30) });
+      [['directory', 'true', 0.02], ['directory', 'false', 0.03], ['keyword', 'false', 0.03], ['rule', 'true', 0.01]].forEach(([e, b, w]) => { const n = jit(dau * w, 0.6); act('classification_corrected', e, n, { b, qty: n }); });
+      act('movement_unclassified', 'directory', ri(0, 1), { b: 'true', qty: 1 });
+      [['classified', 9], ['close', 4], ['goal', 2], ['cash', 1.4], ['detail', 1], ['payment', 0.8]].forEach(([source, w]) => push('analytics_points_daily', { day, source, points: jit(dau * w, 0.2), installs: Math.round(dau * 0.4) }));
+    }
     push('analytics_notifications_daily', { day, type: 'imported', sent: jit(dau * 0.8, 0.1), opened: jit(dau * 0.18, 0.2) });
     [['payment_reminder', 0.04], ['debt_reminder', 0.02], ['recurring', 0.03], ['budget', 0.02], ['category_limit', 0.015]].forEach(([type, w]) => push('analytics_notifications_daily', { day, type, sent: 0, opened: jit(dau * w, 0.4) }));
     [['history', 0.06], ['ai', 0.04], ['themes', 0.03], ['cloud', 0.02], ['alerts', 0.015], ['sync', 0.015], ['profile', 0.01], ['general', 0.02]].forEach(([feature, w]) => { const s = jit(dau * w, 0.4); push('analytics_paywall_daily', { day, feature, shown: s, installs_shown: s, trials: Math.round(s * (feature === 'history' ? 0.16 : feature === 'ai' ? 0.12 : 0.06) + (r() < 0.15 ? 1 : 0)) }); });
@@ -278,7 +314,7 @@ function makeDemo() {
   [['Días', 340, 120], ['Semanas', 510, 160], ['Meses', 280, 110]].forEach(([mode, c, i]) => push('analytics_chart_modes_30d', { mode, choices: c, installs: i }));
   [['pending_inbox', 78, 0.2], ['category_detail', 61, 1.5], ['analysis', 52, 2], ['hide_amounts', 34, 3], ['dictation', 29, 4], ['friends', 24, 6], ['bulk_classify', 21, 5], ['receivables', 17, 9], ['split', 12, 11], ['assistant', 11, 8], ['recurring', 10, 14], ['app_lock', 9, 7], ['export', 4, 21], ['siri', 3, 18]].forEach(([feature, p, d]) => push('analytics_feature_discovery', { feature, installs: Math.round(p * 6.2), pct_of_installs: p, median_days_to_discover: d }));
   [['first_movement', 82.4, 0.3], ['first_email_movement', 61.2, 1.2], ['first_classification', 54.8, 4.1], ['first_rule', 31.5, 26], ['first_friend', 13.9, 72]].forEach(([milestone, p, h]) => push('analytics_activation_milestones', { milestone, installs: Math.round(p * 5), pct_of_new_installs: p, median_hours: h }));
-  [['rule', 4120, 61], ['keyword', 1980, 214], ['voice', 210, 19], ['recurring', 96, 2]].forEach(([engine, c, k]) => push('analytics_auto_accuracy_30d', { engine, classified: c, corrected: k, pct_accuracy: Math.round(1000 * (1 - k / c)) / 10 }));
+  [['rule', 4120, 61], ['directory', 3960, 118], ['keyword', 1980, 214], ['context', 390, 9], ['voice', 210, 19], ['recurring', 96, 2]].forEach(([engine, c, k]) => push('analytics_auto_accuracy_30d', { engine, classified: c, corrected: k, pct_accuracy: Math.round(1000 * (1 - k / c)) / 10 }));
   [['rule', 1420, 980, 160], ['root', 860, 470, 190], ['catalog', 1210, 540, 330]].forEach(([kind, s, a, d]) => push('analytics_suggestions_30d', { kind, shown: s, accepted: a, dismissed: d, pct_accepted: Math.round(1000 * a / (a + d)) / 10 }));
   [['history', 118, 19], ['ai', 82, 10], ['themes', 61, 4], ['cloud', 44, 3], ['alerts', 30, 2], ['sync', 29, 2], ['profile', 18, 1], ['general', 40, 2]].forEach(([feature, s, t]) => push('analytics_paywall_30d', { feature, installs_shown: s, installs_trial: t, pct_conversion: Math.round(1000 * t / s) / 10 }));
   push('analytics_pro_engagement_30d', { pro_installs: 41, using_pro_features: 33, not_using_pro_features: 8, avg_features: 1.85 });
@@ -382,6 +418,7 @@ function makeDemo() {
     history: Array.from({ length: 30 }, (_, i) => ({ day: addD(today, i - 29), db_bytes: Math.round((25.5 + i * 0.53) * MBb), events: 30000 + i * 940 })),
     cron_last: { at: new Date(Date.now() - 2 * 60000).toISOString(), status: 'succeeded' },
   };
+  [['appearance', 'Oscuro', 58], ['appearance', 'Claro', 41], ['appearance', 'Automático', 22], ['typeface', 'Outfit', 96], ['typeface', 'Sistema', 14], ['typeface', 'Nunito', 11], ['tito_clothes', '0', 70], ['tito_clothes', '1', 21], ['tito_clothes', '3', 30]].forEach(([attribute, value, installs]) => push('analytics_look_latest', { attribute, value, installs }));
   // Detalle de la sección Sistema (v28), con la forma de analytics_system_detail().
   const hNow = Date.now();
   D._system.detail = {
@@ -430,8 +467,8 @@ function merchant30(daily, start) {
   };
 }
 
-const DAILY = ['analytics_daily_active', 'analytics_new_installs_daily', 'analytics_open_sources_daily', 'analytics_notifications_daily', 'analytics_screens_daily', 'analytics_taps_daily', 'analytics_navigation_daily', 'analytics_feature_usage_daily', 'analytics_parser_health_daily', 'analytics_sync_runs_daily', 'analytics_email_latency_daily', 'analytics_accounts_daily', 'analytics_classification_daily', 'analytics_auto_vs_manual_daily', 'analytics_pending_backlog_daily', 'analytics_movements_created_daily', 'analytics_rules_daily', 'analytics_paywall_daily', 'analytics_pro_feature_usage_daily', 'analytics_launch_perf_daily', 'analytics_screen_perf_daily', 'analytics_stability_daily', 'analytics_metrickit_daily', 'analytics_errors_daily', 'analytics_unlock_daily', 'analytics_merchant_daily', 'analytics_classify_sheet_daily', 'analytics_classification_undo_daily', 'analytics_rules_backfill_daily', 'analytics_parser_types_daily'];
-const FLAT = ['analytics_open_hours_30d', 'analytics_max_months_back_30d', 'analytics_chart_modes_30d', 'analytics_feature_discovery', 'analytics_activation_milestones', 'analytics_auto_accuracy_30d', 'analytics_suggestions_30d', 'analytics_paywall_30d', 'analytics_pro_engagement_30d', 'analytics_themes_30d', 'analytics_adoption_latest', 'analytics_versions_7d', 'analytics_merchant_ranking_30d', 'analytics_merchant_reclassified_30d', 'analytics_merchant_auto_30d', 'analytics_merchant_unclassified_30d', 'analytics_movements_controls_30d', 'analytics_subscription_detection_30d', 'analytics_subscription_merchants_30d'];
+const DAILY = ['analytics_daily_active', 'analytics_new_installs_daily', 'analytics_open_sources_daily', 'analytics_notifications_daily', 'analytics_screens_daily', 'analytics_taps_daily', 'analytics_navigation_daily', 'analytics_feature_usage_daily', 'analytics_parser_health_daily', 'analytics_sync_runs_daily', 'analytics_email_latency_daily', 'analytics_accounts_daily', 'analytics_classification_daily', 'analytics_auto_vs_manual_daily', 'analytics_pending_backlog_daily', 'analytics_movements_created_daily', 'analytics_rules_daily', 'analytics_paywall_daily', 'analytics_pro_feature_usage_daily', 'analytics_launch_perf_daily', 'analytics_screen_perf_daily', 'analytics_stability_daily', 'analytics_metrickit_daily', 'analytics_errors_daily', 'analytics_unlock_daily', 'analytics_merchant_daily', 'analytics_classify_sheet_daily', 'analytics_classification_undo_daily', 'analytics_rules_backfill_daily', 'analytics_parser_types_daily', 'analytics_actions_daily', 'analytics_points_daily'];
+const FLAT = ['analytics_open_hours_30d', 'analytics_max_months_back_30d', 'analytics_chart_modes_30d', 'analytics_feature_discovery', 'analytics_activation_milestones', 'analytics_auto_accuracy_30d', 'analytics_suggestions_30d', 'analytics_paywall_30d', 'analytics_pro_engagement_30d', 'analytics_themes_30d', 'analytics_adoption_latest', 'analytics_versions_7d', 'analytics_merchant_ranking_30d', 'analytics_merchant_reclassified_30d', 'analytics_merchant_auto_30d', 'analytics_merchant_unclassified_30d', 'analytics_movements_controls_30d', 'analytics_subscription_detection_30d', 'analytics_subscription_merchants_30d', 'analytics_look_latest'];
 // Las que agrega agrupay_analytics_v21_merchants.sql, para avisar si falta correrlo.
 const V21 = ['analytics_merchant_daily', 'analytics_classify_sheet_daily', 'analytics_classification_undo_daily', 'analytics_rules_backfill_daily', 'analytics_merchant_ranking_30d', 'analytics_merchant_reclassified_30d', 'analytics_merchant_auto_30d', 'analytics_merchant_unclassified_30d', 'analytics_movements_controls_30d', 'analytics_subscription_detection_30d', 'analytics_subscription_merchants_30d'];
 
@@ -444,6 +481,8 @@ const V23 = ['analytics_merchant_person_daily'];
 const V25 = ['analytics_milestones', 'analytics_app_releases'];
 // Las listas de grupos y recomendadores de sql/altanto_analytics_v30_grupos.sql.
 const V30 = ['analytics_groups', 'analytics_referrers'];
+// Las que agrega sql/altanto_analytics_v34_habitos.sql (Deudas y hábito). Vienen vacías hasta que llegue el build que manda esos eventos.
+const V34 = ['analytics_actions_daily', 'analytics_points_daily', 'analytics_look_latest'];
 
 // La audiencia viaja en el encabezado x-audience, que analytics_ev lee para
 // que cada vista cuente sólo a esa audiencia (v22, v30).
@@ -706,6 +745,7 @@ const CMP = {
   clasificacion: { 'Clasificado automático': 'up', 'Clasificados a mano': 'flat', 'Reglas creadas': 'up', 'Deshecho tras clasificar': 'down' },
   monitoreo: { 'Cadenas con compras': 'flat', 'Se clasifican solas': 'up', 'Corregidas después': 'down', 'Cadenas en alerta': 'down', 'Personas que corrigieron': 'down' },
   comercios: { 'Comercios distintos': 'flat', 'Tarjeta: se clasifican solos': 'up', 'Precisión automática': 'up', 'Tarjeta: a mano': 'flat', 'Canales digitales': 'flat' },
+  habitos: { 'Deudas nuevas': 'flat', 'Pagos que cierran': 'up', 'Misiones terminadas': 'up', 'Rachas perdidas': 'down', 'Planes creados': 'up', 'Minutos en Altantito': 'flat' },
   calidad: { 'Arranque p50': 'down', 'Arranque p90': 'down', Crashes: 'down', Cuelgues: 'down', Errores: 'down', 'Face ID fallido': 'down' },
 };
 
@@ -895,7 +935,7 @@ function impact(D, day) {
   const dam = byDay(D.analytics_daily_active || []), avm = byDay(D.analytics_auto_vs_manual_daily || []);
   const avg = (ds, f) => { const xs = ds.map(f).filter((v) => v != null); return xs.length ? xs.reduce((a, v) => a + v, 0) / xs.length : null; };
   const dau = (d) => (dam.has(d) ? num(dam.get(d).active_installs) : null);
-  const autoP = (ds) => { let a = 0, m = 0; ds.forEach((d) => { const x = avm.get(d); if (!x) return; a += num(x.auto_rule) + num(x.auto_keyword) + num(x.auto_voice) + num(x.auto_recurring); m += num(x.manual_from_pending); }); return a + m ? (a / (a + m)) * 100 : null; };
+  const autoP = (ds) => { let a = 0, m = 0; ds.forEach((d) => { const x = avm.get(d); if (!x) return; a += num(x.auto_rule) + num(x.auto_keyword) + num(x.auto_directory) + num(x.auto_context) + num(x.auto_voice) + num(x.auto_recurring); m += num(x.manual_from_pending); }); return a + m ? (a / (a + m)) * 100 : null; };
   return { partial: after.length < 7, days: after.length, dau: [avg(before, dau), avg(after, dau)], auto: [autoP(before), autoP(after)] };
 }
 
@@ -1103,7 +1143,7 @@ function build(id, ctx) {
   const audL = R_PICK ? R_PICK.size + (R_PICK.size === 1 ? ' persona elegida' : ' personas elegidas') : audLabel(ctx.aud, D);
   if (id === 'bitacora') return bitacora(ctx);
   // Lectores, Pantallas y Caídas se dibujan aparte (js/lectores.js, js/pantallas.js, js/caidas.js).
-  if (id === 'lectores' || id === 'pantallas' || id === 'caidas') return { kpis: [], cards: [] };
+  if (id === 'lectores' || id === 'pantallas' || id === 'pantallas2' || id === 'caidas') return { kpis: [], cards: [] };
   if (id === 'sistema') return sistema(ctx);
   const surveyed = (p) => ['s_matches', 's_min_after', 's_replaced', 's_pay', 's_fatal', 's_recommended'].some((k) => p.s[k] != null && p.s[k] !== '');
 
@@ -1344,7 +1384,7 @@ function build(id, ctx) {
 
   if (id === 'clasificacion') {
     const av = inR(D.analytics_auto_vs_manual_daily, st); const avm = byDay(av);
-    const autoOf = (x) => num(x.auto_rule) + num(x.auto_keyword) + num(x.auto_voice) + num(x.auto_recurring);
+    const autoOf = (x) => num(x.auto_rule) + num(x.auto_keyword) + num(x.auto_directory) + num(x.auto_context) + num(x.auto_voice) + num(x.auto_recurring);
     const autoT = sum(av, autoOf);
     const man = sum(av, 'manual_from_pending');
     const cl = inR(D.analytics_classification_daily, st);
@@ -1373,10 +1413,12 @@ function build(id, ctx) {
       cards: [
         gauge({ id: 'auto-g', title: 'Clasificado automático', value: autoT + man ? (autoT / (autoT + man)) * 100 : null, caption: 'llegó clasificado, contra lo sacado a mano', rows: [{ label: 'Automático', value: N(autoT), c: COL.gold }, { label: 'A mano desde Pendientes', value: N(man), c: '#fff' }],
           dtitle: 'Día por día', detail: table({ id: 'auto-g-d', show: Infinity, cols: [{ label: 'Día', align: 'left', w: 'minmax(96px,1.3fr)' }, { label: 'Automático', bar: true }, { label: 'A mano' }, { label: '% automático', heat: true }], rows: days.slice().reverse().filter((d) => avm.has(d)).map((d) => { const a = autoOf(avm.get(d)), m = g('manual_from_pending')(d); return [{ v: fd(d), fw: 500 }, nc(a), N(m), pctCell(pct(a, a + m))]; }) }) }),
-        bars(ctx, { id: 'automan', size: 'lg', title: 'Automático contra manual', sub: 'Movimientos que llegaron ya clasificados y los que el usuario sacó de Pendientes.', keys: days, series: [{ label: 'Regla de comercio', c: COL.a, get: g('auto_rule') }, { label: 'Palabra clave', c: COL.green, get: g('auto_keyword') }, { label: 'Voz y recurrentes', c: COL.blue, get: (d) => g('auto_voice')(d) + g('auto_recurring')(d) }, { label: 'A mano desde Pendientes', c: COL.ink, get: g('manual_from_pending') }] }),
+        bars(ctx, { id: 'automan', size: 'lg', title: 'Automático contra manual', sub: 'Movimientos que llegaron ya clasificados y los que el usuario sacó de Pendientes.', keys: days, series: [{ label: 'Regla de comercio', c: COL.a, get: g('auto_rule') }, { label: 'Directorio de comercios', c: COL.gold, get: g('auto_directory') }, { label: 'Palabra clave y contexto', c: COL.green, get: (d) => g('auto_keyword')(d) + g('auto_context')(d) }, { label: 'Voz y recurrentes', c: COL.blue, get: (d) => g('auto_voice')(d) + g('auto_recurring')(d) }, { label: 'A mano desde Pendientes', c: COL.ink, get: g('manual_from_pending') }] }),
         rank({ id: 'accuracy', title: 'Precisión de cada motor', sub: 'De lo que clasificó, cuánto no cambió después el usuario.', meta: '30 días', max: 100, fmt: P, c: COL.green, items: (D.analytics_auto_accuracy_30d || []).map((x) => ({ label: lab('engine', x.engine), value: num(x.pct_accuracy), note: N(x.corrected) + ' de ' + N(x.classified) + ' corregidos' })) }),
         table({ id: 'suggestions', title: 'Sugerencias', sub: 'Mostradas una vez al día por comercio y pantalla.', meta: '30 días', cols: [{ label: 'Tipo', align: 'left', w: 'minmax(70px,1.2fr)' }, { label: 'Mostradas', bar: true }, { label: 'Aceptadas' }, { label: 'Descartadas' }, { label: '% aceptadas', heat: true }], minW: '380px', rows: sg.slice().sort((a, b) => num(b.shown) - num(a.shown)).map((x) => [{ v: lab('sugg', x.kind), fw: 500 }, nc(x.shown), N(x.accepted), N(x.dismissed), pctCell(x.pct_accepted)]) }),
         bars(ctx, { id: 'backlog', area: true, title: 'Atasco de Pendientes', sub: 'Pendientes del mes por persona. Si crece, la gente se rinde.', big: N(pbLast && pbLast.avg_pending_month), bigSub: 'promedio del último día', keys: days, tipFn: (d) => { const x = pbm.get(d); return x ? fd(d) + ' · promedio ' + N(x.avg_pending_month) + ' · p50 ' + N(x.p50_pending_month) + ' · p90 ' + N(x.p90_pending_month) : fd(d) + ' · sin datos'; }, series: [{ label: 'Promedio', c: COL.a, get: (d) => num(pbm.get(d) && pbm.get(d).avg_pending_month) }, { label: 'Mediana', c: COL.ink, dash: true, get: (d) => num(pbm.get(d) && pbm.get(d).p50_pending_month) }] }),
+        table({ id: 'backfill', title: 'Errores por motor, al llegar y hacia atrás', sub: 'Gastos que la persona corrigió o dejó sin categoría. «Hacia atrás»: los clasificó el repaso, después de llegar. El repaso clasificó ' + N(sum(inR(D.analytics_actions_daily, st).filter((x) => x.event === 'directory_backfilled'), 'qty')) + '.', cols: [{ label: 'Motor', align: 'left', w: 'minmax(110px,1.5fr)' }, { label: 'Al llegar', bar: true }, { label: 'Hacia atrás', bar: true }, { label: 'Quitadas' }],
+          rows: [...inR(D.analytics_actions_daily, st).filter((x) => (x.event === 'classification_corrected' || x.event === 'movement_unclassified') && x.a && x.a !== 'none').reduce((m, x) => { const o = m.get(x.a) || m.set(x.a, [0, 0, 0]).get(x.a); o[x.b === 'true' ? 1 : 0] += num(x.qty); if (x.event === 'movement_unclassified') o[2] += num(x.qty); return m; }, new Map()).entries()].sort((a, b) => b[1][0] + b[1][1] - a[1][0] - a[1][1]).map(([e, v]) => [{ v: lab('engine', e), fw: 500 }, nc(v[0]), nc(v[1]), N(v[2])]) }),
         rank({ id: 'via', title: 'Desde dónde se clasifica a mano', sub: 'Movimientos clasificados por vía.', items: items(group(cl, (x) => x.via, (x) => x.movements), 'via') }),
         mix({ id: 'msource', title: 'De dónde salen los movimientos manuales', sub: 'Movimientos que no vinieron del correo.', bigSub: 'movimientos', items: items(group(mc, (x) => x.source, (x) => x.movements), 'msrc') }),
         rank({ id: 'rules', tone: 'dark', title: 'Reglas de comercio creadas', sub: 'Por origen.', items: items(group(rules, (x) => x.origin, (x) => x.rules), 'origin') }),
@@ -1532,6 +1574,56 @@ function build(id, ctx) {
     };
   }
 
+  if (id === 'habitos') {
+    const all = inR(D.analytics_actions_daily, st);
+    const ev = (e, a) => all.filter((x) => x.event === e && (a === undefined || x.a === a));
+    // Quien cobra y quien paga mandan cada uno lo suyo: las deudas se cuentan sólo del lado de quien cobra.
+    const mine = ev('debt_action').filter((x) => x.b === 'owed_to_me');
+    const dn = (a) => sum(mine.filter((x) => x.a === a), 'n');
+    const paid = mine.filter((x) => x.a === 'paid' || x.a === 'confirmed');
+    const SPANS = ['0', '1', '2-3', '4-7', '8-14', '15-30', '31+'];
+    const spans = group(mine.filter((x) => x.a === 'paid' && x.span), (x) => x.span, (x) => x.n);
+    const fast = sum([...spans.entries()].filter(([k]) => ['0', '1', '2-3', '4-7'].includes(k)).map(([, n]) => ({ n })), 'n'), spanT = sum([...spans.values()].map((n) => ({ n })), 'n');
+    const pr = (a) => sum(ev('debt_prompt', a), 'n');
+    const me = ev('mission_ended'), started = sum(ev('mission_started'), 'n'), ended = sum(me, 'n'), done = sum(me, 'hits');
+    const doneD = perDay(me, (x) => x.hits), startD = perDay(ev('mission_started'), (x) => x.n);
+    const hb = ev('habit_snapshot', 'true'), hbN = sum(hb, 'n'), hbD = byDay(hb);
+    const made = sum(ev('goal_created'), 'n'), left = sum(ev('goal_setup_abandoned'), 'n');
+    const mc = ev('goal_month_closed'), mcN = sum(mc, 'n');
+    const tito = ev('tito_place'), tMin = sum(tito, 'secs') / 60;
+    const lg = (a) => perDay(ev('league_move', a), (x) => x.n);
+    const look = D.analytics_look_latest || [];
+    const lk = (k, f) => look.filter((x) => x.attribute === k).map((x) => ({ label: f ? f(x.value) : x.value, value: num(x.installs) }));
+    return {
+      kpis: [
+        kpi('Deudas nuevas', N(dn('created')), 'repartos con alguien nuevo'),
+        kpi('Pagos que cierran', N(sum(paid, 'hits')), 'de ' + N(sum(paid, 'n')) + ' pagos registrados o confirmados'),
+        kpi('Misiones terminadas', P(pct(done, ended)), N(done) + ' de ' + N(ended) + ' cerradas'),
+        kpi('Rachas perdidas', N(sum(ev('streak_lost'), 'n')), 'racha media: ' + N(hbN ? r1(sum(hb, 'qty') / hbN) : null) + ' días'),
+        kpi('Planes creados', N(made), N(left) + ' veces se dejó a medias'),
+        kpi('Minutos en Altantito', N0(tito.length ? tMin : null), 'suma de todos en ' + R + ' días'),
+      ],
+      cards: [
+        gauge({ id: 'debt-fast', tone: 'green', title: 'Deudas pagadas en una semana', value: pct(fast, spanT), caption: 'de los pagos registrados, contando desde que se creó la deuda', rows: [{ label: '7 días o menos', value: N(fast), c: COL.gold }, { label: 'Más de 7 días', value: N(spanT - fast), c: '#fff' }] }),
+        bars(ctx, { id: 'debt-days', size: 'lg', title: 'Deudas por día', sub: 'Lado de quien cobra: creadas, recordadas y pagos registrados.', keys: days, series: [['created', COL.blue], ['reminded', COL.gold], ['paid', COL.green]].map(([a, c]) => ({ label: a === 'created' ? 'Creadas' : a === 'reminded' ? 'Recordadas' : 'Pagadas', c, get: perDay(mine.filter((x) => x.a === a), (x) => x.n) })) }),
+        rank({ id: 'debt-span', title: 'Cuánto tardan en pagar', sub: 'Días desde que se creó la deuda hasta el pago.', sort: false, show: 7, c: COL.green, items: spanT ? SPANS.map((k) => ({ label: k === '0' ? 'El mismo día' : k === '1' ? '1 día' : k + ' días', value: spans.get(k) || 0 })) : [] }),
+        rank({ id: 'debt-actions', title: 'Qué se hace con una deuda', sub: 'Lado de quien cobra.', show: 10, items: items(group(mine, (x) => x.a, (x) => x.n), 'debt') }),
+        rank({ id: 'debt-prompt', title: 'El cobro que sale al abrir', sub: P(pct(pr('paid'), pr('shown'))) + ' de las veces que se muestra termina en «Ya le pagué».', sort: false, c: COL.a, items: ['shown', 'paid', 'later', 'closed', 'failed'].map((k) => ({ label: lab('prompt', k), value: pr(k) })) }),
+        bars(ctx, { id: 'mission-day', size: 'lg', title: 'Misión por día', sub: 'Empezadas y, como marca, las que se terminaron. Si iOS cierra la app a la mitad, la Misión no llega a contarse como cerrada.', keys: days, series: [{ label: 'Empezadas', c: COL.ink, get: startD }, { label: 'Terminadas', c: COL.a, over: true, get: doneD }] }),
+        table({ id: 'mission-mode', title: 'Cómo va la Misión', sub: 'Por tanda o en modo libre.', cols: [{ label: 'Modo', align: 'left', w: 'minmax(90px,1.2fr)' }, { label: 'Cerradas', bar: true }, { label: '% terminadas', heat: true }, { label: 'Gastos' }, { label: 'Seg. por gasto' }], rows: ['batch', 'free'].map((m) => [m, ev('mission_ended', m)]).filter(([, x]) => x.length).map(([m, x]) => [{ v: m === 'batch' ? 'Tanda' : 'Libre', fw: 500 }, nc(sum(x, 'n')), pctCell(pct(sum(x, 'hits'), sum(x, 'n'))), N(sum(x, 'qty')), N(sum(x, 'qty') ? r1(sum(x, 'secs') / sum(x, 'qty')) : null)]) }),
+        bars(ctx, { id: 'streak-day', area: true, title: 'Personas con racha viva', sub: 'De quienes abrieron la app ese día, qué parte lleva al menos un día de racha.', fmt: P, top: 100, keys: days, series: [{ label: 'Con racha', c: COL.a, get: (d) => { const x = hbD.get(d); return x ? pct(x.hits, x.n) : 0; } }] }),
+        mix({ id: 'points', title: 'De dónde salen los puntos', sub: 'Hasta los últimos 7 días de cada persona.', bigSub: 'puntos', items: items(group(inR(D.analytics_points_daily, st), (x) => x.source, (x) => x.points), 'points') }),
+        rank({ id: 'goal-left', title: 'Dónde se abandona el plan', sub: 'Paso en que se cerró «Ordenar mi mes» sin terminarlo. Se crearon ' + N(made) + '.', c: COL.a, items: items(group(ev('goal_setup_abandoned'), (x) => x.a, (x) => x.n), 'goalstep') }),
+        mix({ id: 'goal-months', title: 'Meses cerrados', sub: P(pct(sum(mc, 'hits'), mcN)) + ' dentro del plan. Sólo de quien tiene la racha encendida.', bigSub: 'meses', items: items(group(mc, (x) => x.a, (x) => x.n), 'medal') }),
+        rank({ id: 'tito', title: 'Altantito: minutos por lugar', sub: 'Desde este build su tiempo ya no se suma a Amigos.', fmt: (v) => MIN(r1(v)), c: COL.blue, items: items(group(tito, (x) => x.a, (x) => num(x.secs) / 60), 'tito') }),
+        bars(ctx, { id: 'league', title: 'Liga: te pasan y pasas', sub: 'Se nota al abrir Social, no en el momento.', keys: days, series: [{ label: 'Le pasaron', c: COL.a, get: lg('down') }, { label: 'Pasó a alguien', c: COL.green, get: lg('up') }] }),
+        mix({ id: 'look-mode', title: 'Tema', sub: 'Última foto de cada persona.', meta: '14 días', bigSub: 'personas', items: lk('appearance') }),
+        mix({ id: 'look-font', title: 'Letra', sub: 'Última foto de cada persona.', meta: '14 días', bigSub: 'personas', items: lk('typeface') }),
+        mix({ id: 'look-tito', title: 'Tito vestido', sub: 'Cuántas prendas lleva puestas.', meta: '14 días', bigSub: 'personas', items: lk('tito_clothes', (v) => (v === '0' ? 'Sin ropa' : v === '1' ? '1 prenda' : v + ' prendas')) }),
+      ],
+    };
+  }
+
   if (id === 'suscripciones') {
     const sd = (D.analytics_subscription_detection_30d || []).map((x) => Object.assign({}, x, { n: num(x.confirmed) + num(x.rejected) }));
     const sm = (D.analytics_subscription_merchants_30d || []).slice().sort((a, b) => num(b.confirmed) + num(b.rejected) - num(a.confirmed) - num(a.rejected));
@@ -1580,6 +1672,7 @@ function build(id, ctx) {
           items: pw.map((x) => ({ kicker: N(x.installs_shown) + ' vieron', title: lab('pro', x.feature), sub: N(x.installs_trial) + ' probaron', value: P(x.pct_conversion), foot: 'conversión a prueba', tone: best > 0 && num(x.pct_conversion) === best ? 'blue' : 'dark' })),
           detail: table({ id: 'paywall-d', show: Infinity, cols: [{ label: 'Función', align: 'left', w: 'minmax(96px,1.4fr)' }, { label: 'Vieron', bar: true }, { label: 'Probaron' }, { label: 'Conversión', heat: true }], rows: pw.map((x) => [{ v: lab('pro', x.feature), fw: 500 }, nc(x.installs_shown), N(x.installs_trial), pctCell(x.pct_conversion)]) }) }),
         rank({ id: 'prouse', title: 'Uso de funciones Pro', sub: 'Una vez al día por función, sólo siendo Pro. En personas·día.', c: COL.gold, items: items(group(inR(D.analytics_pro_feature_usage_daily, st), (x) => x.feature, (x) => x.installs), 'pro') }),
+        rank({ id: 'buy-result', title: 'Compras que no se completaron', sub: 'Y lo que pasó con «Restaurar compras».', tone: 'dark', items: items(group(inR(D.analytics_actions_daily, st).filter((x) => x.event === 'pro_purchase_result'), (x) => x.a, (x) => x.n), 'buy') }),
         mix({ id: 'themes', title: 'Temas elegidos', sub: 'Personas que eligieron cada tema.', meta: '30 días', bigSub: 'personas', items: (D.analytics_themes_30d || []).map((x) => ({ label: x.theme, value: num(x.installs), note: N(x.changes) + ' cambios' })) }),
       ],
     };

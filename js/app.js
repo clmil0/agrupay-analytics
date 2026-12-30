@@ -350,7 +350,7 @@ class App {
   async showDash(dash, aud, tk, user, syncing, current) {
     const data = dash.views || {};
     if (dash.system) data._system = dash.system;
-    const empty = Object.entries(data).every(([v, rows]) => V22.includes(v) || V23.includes(v) || V25.includes(v) || V30.includes(v) || !rows || !rows.length);
+    const empty = Object.entries(data).every(([v, rows]) => V22.includes(v) || V23.includes(v) || V25.includes(v) || V30.includes(v) || V34.includes(v) || !rows || !rows.length);
     let notice = null;
     if (empty) notice = dash.ready === false ? 'Supabase está ocupado y todavía no calculó «' + audLabel(aud, data) + '». Toca Actualizar en unos segundos.' : aud !== 'all' ? 'Ninguna vista trae datos para «' + audLabel(aud, data) + '». Revisa los grupos en la sección Testers.' : await this.diagnose(tk, user);
     if (!current()) return;
@@ -391,9 +391,9 @@ class App {
     const sys = await sysP;
     if (sys) data._system = sys;
     const user = await userP;
-    const empty = jobs.every(([v], i) => V22.includes(v) || V23.includes(v) || V25.includes(v) || V30.includes(v) || !res[i].length);
+    const empty = jobs.every(([v], i) => V22.includes(v) || V23.includes(v) || V25.includes(v) || V30.includes(v) || V34.includes(v) || !res[i].length);
     if (failed.length === jobs.length) throw new Error('ninguna vista respondió. ¿Ya corriste agrupay_analytics_v16.sql?');
-    const miss21 = failed.filter((v) => V21.includes(v)), miss22 = failed.filter((v) => V22.includes(v)), miss23 = failed.filter((v) => V23.includes(v)), miss25 = failed.filter((v) => V25.includes(v)), miss30 = failed.filter((v) => V30.includes(v)), other = failed.filter((v) => ![V21, V22, V23, V25, V30].some((x) => x.includes(v)));
+    const miss21 = failed.filter((v) => V21.includes(v)), miss22 = failed.filter((v) => V22.includes(v)), miss23 = failed.filter((v) => V23.includes(v)), miss25 = failed.filter((v) => V25.includes(v)), miss30 = failed.filter((v) => V30.includes(v)), miss34 = failed.filter((v) => V34.includes(v)), other = failed.filter((v) => ![V21, V22, V23, V25, V30, V34].some((x) => x.includes(v)));
     const parts = [];
     if (other.length) parts.push('No se pudieron leer ' + other.length + ' vistas: ' + other.slice(0, 4).join(', ') + (other.length > 4 ? '…' : '') + '.');
     if (miss21.length) parts.push('Faltan las vistas de comercios, hoja de clasificar y suscripciones (' + miss21.length + '). Corre agrupay_analytics_v21_merchants.sql en este proyecto y toca Actualizar.');
@@ -401,6 +401,7 @@ class App {
     if (miss30.length && !miss22.length) parts.push('Faltan los grupos y «recomendado por»: corre sql/altanto_analytics_v30_grupos.sql (está en este repo) y toca Actualizar.');
     if (miss23.length) parts.push('Falta la vista de Monitoreo de comercios: corre sql/altanto_analytics_v23_comercios.sql (está en este repo) y toca Actualizar.');
     if (miss25.length) parts.push('Falta la Bitácora: corre sql/altanto_analytics_v25_bitacora.sql (está en este repo) y toca Actualizar.');
+    if (miss34.length) parts.push('Faltan las vistas de Deudas y hábito: corre sql/altanto_analytics_v34_habitos.sql (está en este repo) y toca Actualizar.');
     let notice = parts.join(' ') || null;
     if (!notice && empty) notice = this.state.pick.length ? 'Ninguna vista trae datos de las personas elegidas en este rango.' : aud !== 'all' ? 'Ninguna vista trae datos para «' + audLabel(aud, data) + '». Revisa los grupos en la sección Testers.' : await this.diagnose(tk, user);
     if (!current()) return;
@@ -465,7 +466,7 @@ class App {
     location.href = SB_URL + '/auth/v1/authorize?provider=google&redirect_to=' + encodeURIComponent(back);
   }
   // Lectores, Pantallas y Caídas guardan lo suyo aparte: se olvida para volver a leerlo.
-  dropOwn() { [window.LX, window.PX, window.CX].forEach((m) => { if (m) m.invalidate(); }); }
+  dropOwn() { [window.LX, window.PX, window.PX2, window.CX].forEach((m) => { if (m) m.invalidate(); }); }
   reload() { this.dropOwn(); this.load(); }
   logout() {
     const s = this.session();
@@ -1007,7 +1008,7 @@ class App {
     this.cards = new Map(built.cards.map((c) => [c.id, c]));
     const at = S.updatedAt, t = at ? (limaDay(at) === today ? '' : fd(limaDay(at)) + ', ') + HM(at) : '';
     const status = loading ? { dot: 'var(--c-blue)', text: 'Cargando…' } : live ? { dot: S.syncing ? 'var(--c-blue)' : 'var(--pos)', text: S.email + (t ? ' · ' + t : '') + (S.syncing ? ' · actualizando…' : '') } : { dot: 'var(--c-orange)', text: 'Datos de ejemplo' };
-    const footer = sec.id === 'caidas' ? 'Funciones outage_* de Supabase sobre la tabla bank_outages de la app. Hora de Lima.' : sec.id === 'pantallas' ? 'Función analytics_screens de Supabase (sql/altanto_analytics_v31_pantallas.sql), en vivo y con el rango elegido. Audiencia: ' + (S.pick.length ? pickCount(S.pick.length) : audLabel(S.aud, data)) + '. Hora de Lima; excluye el canal debug.' : sec.own ? 'Tablas reader_* de Supabase (sql/altanto_lectores_v26.sql). La revisión automática corre cada hora y avisa por correo de cada caso nuevo (v30). Qué hacer con cada caso: PROCEDIMIENTO_LECTORES.md.' : (live || loading ? (S.pick.length ? 'En vivo desde las vistas analytics_* de Supabase.' : 'Desde la caché de Supabase, que procesa los eventos nuevos cada 5 minutos y al tocar Actualizar.') : 'Datos de ejemplo con la misma forma que las vistas analytics_*. Entra con una cuenta de analytics_admins para ver los reales.') + ' Audiencia: ' + (S.pick.length ? pickCount(S.pick.length) : audLabel(S.aud, data)) + '. Hora de Lima; excluye el canal debug.';
+    const footer = sec.id === 'caidas' ? 'Funciones outage_* de Supabase sobre la tabla bank_outages de la app. Hora de Lima.' : sec.id === 'pantallas2' ? 'Función analytics_screen_map de Supabase (sql/altanto_analytics_v35_pantallas2.sql), en vivo y con el rango elegido. Audiencia: ' + (S.pick.length ? pickCount(S.pick.length) : audLabel(S.aud, data)) + '. Hora de Lima; excluye el canal debug.' : sec.id === 'pantallas' ? 'Función analytics_screens de Supabase (sql/altanto_analytics_v31_pantallas.sql), en vivo y con el rango elegido. Audiencia: ' + (S.pick.length ? pickCount(S.pick.length) : audLabel(S.aud, data)) + '. Hora de Lima; excluye el canal debug.' : sec.own ? 'Tablas reader_* de Supabase (sql/altanto_lectores_v26.sql). La revisión automática corre cada hora y avisa por correo de cada caso nuevo (v30). Qué hacer con cada caso: PROCEDIMIENTO_LECTORES.md.' : (live || loading ? (S.pick.length ? 'En vivo desde las vistas analytics_* de Supabase.' : 'Desde la caché de Supabase, que procesa los eventos nuevos cada 5 minutos y al tocar Actualizar.') : 'Datos de ejemplo con la misma forma que las vistas analytics_*. Entra con una cuenta de analytics_admins para ver los reales.') + ' Audiencia: ' + (S.pick.length ? pickCount(S.pick.length) : audLabel(S.aud, data)) + '. Hora de Lima; excluye el canal debug.';
     // Con los datos de ejemplo sólo las secciones por persona cambian con la audiencia.
     const audNote = !live && !loading && ((S.aud !== 'all' && S.aud !== 'default') || S.pick.length) && !PEOPLE_SECTIONS.includes(sec.id) ? 'Con los datos de ejemplo, los filtros de audiencia y de personas sólo cambian Hipótesis, Testers y Monitoreo de comercios. Con datos reales filtran todas las secciones.' : null;
     // La entrada completa sólo corre al cambiar de sección. Con otro rango, otra audiencia o datos
@@ -1109,7 +1110,7 @@ class App {
       if (this.state.wide) this.renderDesktop(); else this.renderMobile();
       // Lectores, Pantallas y Caídas dibujan su parte en su propio elemento, que se muda a [data-own].
       const host = page.querySelector('[data-own]');
-      const mod = host && { lectores: window.LX, pantallas: window.PX, caidas: window.CX }[host.dataset.own];
+      const mod = host && { lectores: window.LX, pantallas: window.PX, pantallas2: window.PX2, caidas: window.CX }[host.dataset.own];
       if (mod) mod.mount(host, this);
       if (this._motion === 'enter') { was.on.forEach((_, k) => { if (k !== 'side') was.on.delete(k); }); UI.reveal(page); } else { back(); if (this._motion === 'update') UI.morph(page, was); }
       UI.slideMarks(page, was);
@@ -1282,13 +1283,13 @@ const MAIN_TABS = ['resumen', 'hipotesis', 'testers', 'activacion'];
 // Cómo se agrupan las secciones en el menú, en «Todas» y en «Más».
 const SEC_GROUPS = [
   { label: 'Prueba con usuarios', ids: ['resumen', 'hipotesis', 'testers', 'bitacora'] },
-  { label: 'Uso del producto', ids: ['activacion', 'uso', 'pantallas', 'adopcion'] },
+  { label: 'Uso del producto', ids: ['activacion', 'uso', 'pantallas2', 'pantallas', 'habitos', 'adopcion'] },
   { label: 'Correo y clasificación', ids: ['correo', 'lectores', 'caidas', 'clasificacion', 'comercios', 'monitoreo', 'suscripciones'] },
   { label: 'Negocio y calidad', ids: ['pro', 'calidad', 'versiones'] },
   { label: 'Panel', ids: ['sistema'] },
 ];
 // Ícono de cada sección en el menú lateral.
-const SEC_ICON = { resumen: 'chart', hipotesis: 'target', testers: 'users', bitacora: 'calendar', activacion: 'trend', uso: 'activity', pantallas: 'eye', adopcion: 'sliders', correo: 'mail', lectores: 'book', caidas: 'alert', clasificacion: 'tag', comercios: 'store', monitoreo: 'bell', suscripciones: 'repeat', pro: 'star', calidad: 'zap', versiones: 'layers', sistema: 'monitor' };
+const SEC_ICON = { resumen: 'chart', hipotesis: 'target', testers: 'users', bitacora: 'calendar', activacion: 'trend', uso: 'activity', pantallas2: 'eye', pantallas: 'book', habitos: 'target', adopcion: 'sliders', correo: 'mail', lectores: 'book', caidas: 'alert', clasificacion: 'tag', comercios: 'store', monitoreo: 'bell', suscripciones: 'repeat', pro: 'star', calidad: 'zap', versiones: 'layers', sistema: 'monitor' };
 // Lo que encuentra el buscador (Ctrl K): secciones, términos de la guía, personas y acciones.
 const ACTIONS = [
   ['theme-light', 'Tema claro', 'sun'], ['theme-dark', 'Tema oscuro', 'moon'], ['theme-system', 'Tema igual que el equipo', 'monitor'],
